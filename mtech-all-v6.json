@@ -1,0 +1,106 @@
+{
+ "name": "Mtech Source",
+ "description": "Твики Mtech",
+ "packages": [
+  {
+   "id": "com.mtech.snow",
+   "name": "Mtech Snow",
+   "version": "1.5.0",
+   "author": "Mtech",
+   "section": "Home & Lock Screen",
+   "description": "Снег на экране блокировки и домашнем экране.",
+   "prefs": [
+    {
+     "key": "home",
+     "title": "Снег на домашнем экране",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "count",
+     "title": "Снежинок",
+     "kind": "slider",
+     "default": 35,
+     "min": 20,
+     "max": 120,
+     "step": 1
+    },
+    {
+     "key": "size",
+     "title": "Размер",
+     "kind": "slider",
+     "default": 14,
+     "min": 8,
+     "max": 28,
+     "step": 1
+    },
+    {
+     "key": "fall",
+     "title": "Время падения, сек",
+     "kind": "slider",
+     "default": 9,
+     "min": 4,
+     "max": 20,
+     "step": 1
+    },
+    {
+     "key": "wind",
+     "title": "Ветер",
+     "kind": "slider",
+     "default": 20,
+     "min": -100,
+     "max": 100,
+     "step": 1
+    }
+   ],
+   "script": "// Mtech Snow: снег на экране блокировки и домашнем экране\nconst TAG = 26123100;\nlet enabled = false;\nlet layers = []; // {host, box}\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nfunction makeFlake(box, w, h, cfg) {\n  const size = cfg.size * (0.5 + Math.random());\n  const flake = cls('UILabel').alloc().initWithFrame_([0, -40, size * 1.4, size * 1.4]);\n  flake.setText_(Math.random() < 0.5 ? '❄︎' : '•');\n  flake.setFont_(cls('UIFont').systemFontOfSize_(size));\n  flake.setTextColor_(cls('UIColor').whiteColor());\n  flake.setTextAlignment_(1);\n  flake.setAlpha_(0.4 + Math.random() * 0.6);\n  box.addSubview_(flake);\n\n  const x = Math.random() * w;\n  const time = cfg.fall * (0.7 + Math.random() * 0.6);\n  const sway = 8 + Math.random() * 20;\n  const phase = Math.random() * time; // чтобы снег сразу был по всему экрану\n\n  function animate(path, values) {\n    const a = cls('CAKeyframeAnimation').animationWithKeyPath_(path);\n    a.setValues_(values);\n    a.setDuration_(time);\n    a.setRepeatCount_(100000);\n    a.setTimeOffset_(phase);\n    a.setRemovedOnCompletion_(false);\n    flake.layer().addAnimation_forKey_(a, 'snow.' + path);\n  }\n  animate('position.y', [-30, h + 30]);\n  animate('position.x', [0, 1, 2, 3, 4].map(i =>\n    x + cfg.wind * i / 4 + (i % 2 ? sway : 0)));\n}\n\nfunction build(host) {\n  const [, , w, h] = host.bounds();\n  if (w < 100 || h < 100) return;\n  const cfg = {\n    count: Math.round(num('count', 35, 20, 120)),\n    size: num('size', 14, 8, 28),\n    fall: num('fall', 9, 4, 20),\n    wind: num('wind', 20, -100, 100),\n  };\n  const box = cls('UIView').alloc().initWithFrame_([0, 0, w, h]);\n  box.setTag_(TAG);\n  box.setUserInteractionEnabled_(false); // касания проходят сквозь снег\n  box.setClipsToBounds_(true);\n  for (let i = 0; i < cfg.count; i++) makeFlake(box, w, h, cfg);\n  if (isHome(host)) host.insertSubview_atIndex_(box, 0);\n  else host.addSubview_(box);\n  layers.push({ host, box });\n}\n\nfunction scan() {\n  if (!enabled) return;\n  try {\n    const hosts = Array.from(views('CSCoverSheetView'));\n    if (pref('home') ?? true) hosts.push(...views('SBHomeScreenView'));\n    for (const host of hosts) {\n      const old = host.viewWithTag_(TAG);\n      if (old) {\n        if (layers.some(l => l.host.isEqual_(host))) {\n          if (isHome(host)) host.sendSubviewToBack_(old); // за значками\n          else host.bringSubviewToFront_(old);\n          continue;\n        }\n        old.removeFromSuperview(); // остался от прошлого запуска\n      }\n      layers = layers.filter(l => !l.host.isEqual_(host));\n      build(host);\n    }\n  } catch (e) { log('Snow: ' + e); }\n}\n\nfunction isHome(v) { return views('SBHomeScreenView').some(h => h.isEqual_(v)); }\n\nfunction clear() {\n  for (const l of layers) {\n    try { l.box.removeFromSuperview(); } catch (e) { log('Snow: ' + e); }\n  }\n  layers = [];\n}\n\nfunction rebuild() { clear(); scan(); }\n\nfunction toggle(on) {\n  enabled = on;\n  rebuild();\n  if (!on) return;\n  log('Snow 1.5.0: on, layers=' + layers.length);\n}\n\nonPrefs(rebuild);\nonSwitch(toggle);\ntoggle(true);\nevery(2, scan);\n"
+  },
+  {
+   "id": "com.mtech.status",
+   "name": "Mtech Status",
+   "version": "1.5.0",
+   "author": "Mtech",
+   "section": "Status Bar",
+   "description": "Настройка статус-бара: что показывать.",
+   "prefs": [
+    {
+     "key": "time",
+     "title": "Время",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "cell",
+     "title": "Палочки сети",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "net",
+     "title": "Надпись LTE/5G",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "carrier",
+     "title": "Название оператора",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "wifi",
+     "title": "Wi-Fi",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "battery",
+     "title": "Батарея",
+     "kind": "switch",
+     "default": true
+    }
+   ],
+   "script": "// Mtech Status: скрывает элементы и плавно центрирует оставшиеся.\n// Без таймера. Пункт управления не трогается.\nlet enabled = false;\nconst on = key => Boolean(pref(key) ?? true);\n\nconst ICONS = [\n  ['STUIStatusBarCellularSignalView', 'cell'],\n  ['STUIStatusBarDualCellularSignalView', 'cell'],\n  ['STUIStatusBarWifiSignalView', 'wifi'],\n  ['_UIBatteryView', 'battery'],\n];\nconst TEXT = 'STUIStatusBarStringView';\n\nconst is = (view, name) => {\n  const c = cls(name);\n  return Boolean(c && view.isKindOfClass_(c));\n};\n\nfunction kindOf(view) {\n  for (const [name, key] of ICONS) if (is(view, name)) return key;\n  if (!is(view, TEXT)) return null;\n  const text = String(view.text() ?? '');\n  if (/^\\d{1,2}[:.]\\d{2}/.test(text)) return 'time';\n  if (/^(LTE\\+?|5G[+A-Z]*|4G\\+?|3G|E|G)$/i.test(text)) return 'net';\n  return text ? 'carrier' : null;\n}\n\nconst desc = v => String(v.description());\n\nfunction chain(view) {\n  const names = [];\n  for (let v = view, i = 0; v && i < 20; i++, v = v.superview()) {\n    names.push(desc(v).split(':')[0].replace('<', ''));\n  }\n  return names.join(' < ');\n}\n\nfunction animate(layer, path, from, to, key, keep) {\n  const a = cls('CAKeyframeAnimation').animationWithKeyPath_(path);\n  a.setValues_([from, to]);\n  a.setDuration_(0.3);\n  if (keep) {\n    a.setFillMode_('forwards');\n    a.setRemovedOnCompletion_(false);\n  }\n  layer.addAnimation_forKey_(a, key);\n}\n\nconst hiddenByUs = view => String(view.accessibilityValue() ?? '') === 'mtech-off';\n\nfunction setVisible(view, visible) {\n  if (visible && !hiddenByUs(view)) return;\n  const alpha = visible ? 1 : 0;\n  const old = Number(view.alpha());\n  view.setAccessibilityValue_(visible ? '' : 'mtech-off');\n  if (Math.abs(old - alpha) < 0.01) return;\n  view.setAlpha_(alpha);\n  animate(view.layer(), 'opacity', old, alpha, 'mtech.fade', false);\n}\n\n// сдвиг запоминается в самом элементе, ссылки в скрипте не хранятся\nfunction setShift(view, dx) {\n  const mark = String(view.accessibilityIdentifier() ?? '');\n  const old = mark.startsWith('mtech:') ? Number(mark.slice(6)) : 0;\n  const layer = view.layer();\n  const alive = Boolean(layer.animationForKey_('mtech.shift'));\n  if (Math.abs(old - dx) < 0.5 && (alive || dx === 0)) return;\n  view.setAccessibilityIdentifier_('mtech:' + dx);\n  animate(layer, 'transform.translation.x', alive ? old : 0, dx, 'mtech.shift', true);\n}\n\nconst reported = new Set();\nfunction report(path, items, cc, dx, width) {\n  const list = items.map(i => (kindOf(i.view) + '@' + Math.round(i.x) + 'w' + Math.round(i.w) + (i.visible ? '+' : '-'))).join(' ');\n  const line = 'Status cc=' + cc + ' dx=' + dx + ' width=' + Math.round(width) + ' [' + list + '] ' + path;\n  if (reported.has(line) || reported.size > 60) return;\n  reported.add(line);\n  log(line);\n}\n\n// весь статус-бар: поднимаемся до широкого контейнера\nfunction rootOf(view) {\n  let v = view.superview();\n  while (v && v.bounds()[2] < 300 && v.superview()) v = v.superview();\n  return v;\n}\n\n// значки могут лежать во вложенных контейнерах\nfunction collect(parent, depth, out) {\n  for (const view of Array.from(parent.subviews())) {\n    const kind = kindOf(view);\n    if (kind) out.push({ view, kind });\n    else if (depth < 4) collect(view, depth + 1, out);\n  }\n  return out;\n}\n\nfunction arrange(parent) {\n  if (!parent) return;\n  const path = chain(parent);\n  const cc = /CCUI|ControlCenter/i.test(path);\n  const active = enabled && !cc;\n  const middle = parent.bounds()[2] / 2;\n  const items = [];\n  for (const { view, kind } of collect(parent, 0, [])) {\n    // то, что спрятала сама система, в расчёт не берём\n    if (view.isHidden() || (Number(view.alpha()) < 0.01 && !hiddenByUs(view))) continue;\n    // положение в координатах статус-бара; анимация сдвига его не меняет\n    const [x, , w] = view.convertRect_toView_(view.bounds(), parent);\n    items.push({ view, x, w, visible: !active || on(kind), right: x + w / 2 > middle });\n  }\n  const span = list => (Math.min(...list.map(i => i.x)) + Math.max(...list.map(i => i.x + i.w))) / 2;\n  const right = items.filter(i => i.right && i.w > 0);\n  const shown = right.filter(i => i.visible);\n  const dx = active && shown.length ? Math.round(span(right) - span(shown)) : 0;\n  report(path, items, cc, dx, parent.bounds()[2]);\n  for (const i of items) {\n    setVisible(i.view, i.visible);\n    setShift(i.view, i.right && i.visible ? dx : 0);\n  }\n}\n\nconst TARGETS = [TEXT, ...ICONS.map(i => i[0])];\n\nfor (const name of TARGETS) {\n  for (const selector of ['didMoveToWindow', 'layoutSubviews']) {\n    hook(name, selector, (view, orig) => {\n      orig();\n      try { arrange(rootOf(view)); } catch (e) { log('Status: ' + e); }\n    });\n  }\n}\n\n// один проход: только при включении и смене настроек\nfunction refresh() {\n  for (const name of TARGETS) {\n    try {\n      for (const view of Array.from(views(name))) arrange(rootOf(view));\n    } catch (e) { log('Status ' + name + ': ' + e); }\n  }\n}\n\nfunction toggle(state) {\n  enabled = state;\n  refresh();\n  log('Status 1.5.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(refresh);\nonSwitch(toggle);\ntoggle(true);\n"
+  }
+ ]
+}
