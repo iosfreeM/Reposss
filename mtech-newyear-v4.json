@@ -156,72 +156,45 @@
    "script": "// Mtech Garland: новогодняя гирлянда. Строится один раз, мигает средствами iOS.\nconst TAG = 26123101;\nlet enabled = false;\nconst COLORS = [[1, 0.23, 0.19], [1, 0.8, 0], [0.2, 0.85, 0.35], [0.2, 0.6, 1], [1, 0.35, 0.8]];\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst rgb = (r, g, b, a) => cls('UIColor').colorWithRed_green_blue_alpha_(r, g, b, a);\n\nfunction oval(parent, x, y, w, h, color, radius) {\n  const v = cls('UIView').alloc().initWithFrame_([x - w / 2, y - h / 2, w, h]);\n  v.setBackgroundColor_(color);\n  v.layer().setCornerRadius_(radius ?? Math.min(w, h) / 2);\n  parent.addSubview_(v);\n  return v;\n}\n\nfunction blink(view, from, to, index, time) {\n  const a = cls('CAKeyframeAnimation').animationWithKeyPath_('opacity');\n  a.setValues_([from, to, from]);\n  a.setDuration_(time);\n  a.setTimeOffset_((index % 3) * time / 3); // огоньки бегут по очереди\n  a.setRepeatCount_(100000);\n  a.setRemovedOnCompletion_(false);\n  view.layer().addAnimation_forKey_(a, 'garland');\n}\n\n// пучок хвои из текстовой звёздочки\nfunction tuft(parent, x, y, size, color) {\n  const l = cls('UILabel').alloc().initWithFrame_([x - size / 2, y - size / 2, size, size]);\n  l.setText_('✺︎');\n  l.setFont_(cls('UIFont').systemFontOfSize_(size * 0.95));\n  l.setTextAlignment_(1);\n  l.setTextColor_(color);\n  parent.addSubview_(l);\n}\n\nfunction makeFir(wire, width, sag) {\n  const deep = rgb(0.03, 0.2, 0.1, 1), mid = rgb(0.08, 0.34, 0.17, 1), tip = rgb(0.22, 0.5, 0.27, 0.9);\n  for (let x = 0, i = 0; x <= width + 4; x += 7, i++) {\n    const y = sag(x), side = i % 2 ? 1 : -1;\n    tuft(wire, x, y + side * 2.5, 19 + Math.random() * 4, deep);\n    tuft(wire, x + 3, y - side * 2, 14 + Math.random() * 4, mid);\n    if (i % 2) tuft(wire, x + 1, y - 3, 9, tip);\n    if (i % 3 === 0) oval(wire, x + 2, y - 5, 2, 2, rgb(1, 1, 1, 0.85)); // иней\n    if (i % 7 === 3) {\n      const red = rgb(0.85, 0.08, 0.1, 1);\n      oval(wire, x - 2, y + 3, 5, 5, red);\n      oval(wire, x + 2.5, y + 4, 5, 5, red);\n      oval(wire, x - 3, y + 2, 1.5, 1.5, rgb(1, 0.8, 0.8, 1));\n    }\n  }\n}\n\nfunction makeBulb(box, x, top, size, color, index, time) {\n  const [r, g, b] = color;\n  const w = size * 3, mid = size * 1.5;\n  const bulb = cls('UIView').alloc().initWithFrame_([x - mid, top - 2, w, w]);\n  const cy = size * 1.35; // центр стекла\n\n  // мягкое свечение из трёх слоёв\n  const glow = cls('UIView').alloc().initWithFrame_([0, 0, w, w]);\n  for (const [k, a] of [[2.8, 0.08], [2.1, 0.13], [1.5, 0.2]]) {\n    oval(glow, mid, cy, size * k, size * k, rgb(r, g, b, a));\n  }\n  bulb.addSubview_(glow);\n\n  // стекло: тело, светлая сердцевина и блик\n  const glass = cls('UIView').alloc().initWithFrame_([0, 0, w, w]);\n  oval(glass, mid, cy, size * 0.82, size * 1.3, rgb(r, g, b, 1));\n  oval(glass, mid, cy + size * 0.55, size * 0.4, size * 0.55, rgb(r, g, b, 1));\n  oval(glass, mid, cy + size * 0.1, size * 0.46, size * 0.8,\n    rgb(r * 0.4 + 0.6, g * 0.4 + 0.6, b * 0.4 + 0.6, 0.75));\n  oval(glass, mid - size * 0.18, cy - size * 0.27, size * 0.17, size * 0.34, rgb(1, 1, 1, 0.95));\n  bulb.addSubview_(glass);\n\n  // цоколь с насечкой\n  const cap = size * 0.58;\n  oval(bulb, mid, size * 0.55, cap, size * 0.48, rgb(0.16, 0.2, 0.18, 1), 2);\n  oval(bulb, mid, size * 0.55, cap, 1, rgb(0.55, 0.6, 0.56, 1), 0);\n\n  box.addSubview_(bulb);\n  blink(glow, 1, 0.08, index, time);\n  blink(glass, 1, 0.5, index, time);\n}\n\nfunction build(width) {\n  const count = Math.round(num('bulbs', 16, 9, 30));\n  const size = num('size', 12, 8, 18);\n  const time = num('speed', 2, 1, 6);\n  const box = cls('UIView').alloc().initWithFrame_([0, num('top', 48, 0, 200), width, 80]);\n  box.setTag_(TAG);\n  box.setUserInteractionEnabled_(false);\n  // провод провисает тремя волнами\n  const sag = x => 4 + 18 * Math.abs(Math.sin(Math.PI * 3 * x / width));\n\n  // витой провод из двух жил, один раз отрисованный в картинку\n  const wire = cls('UIView').alloc().initWithFrame_([0, 0, width, 45]);\n  if (Boolean(pref('fir') ?? true)) makeFir(wire, width, sag);\n  else {\n    const dark = rgb(0.07, 0.24, 0.12, 1), light = rgb(0.2, 0.48, 0.24, 1);\n    for (let x = 0; x <= width; x += 4) {\n      const twist = 1.4 * Math.sin(x / 5);\n      oval(wire, x, sag(x) + twist, 5, 2.4, dark);\n      oval(wire, x, sag(x) - twist, 5, 1.8, light);\n    }\n  }\n  wire.layer().setRasterizationScale_(3);\n  wire.layer().setShouldRasterize_(true);\n  box.addSubview_(wire);\n\n  for (let i = 0; i < count; i++) {\n    const x = (i + 0.5) * width / count;\n    makeBulb(box, x, sag(x), size, COLORS[i % COLORS.length], i, time);\n  }\n  return box;\n}\n\n// rebuild=false только добавляет гирлянду туда, где её нет\nfunction apply(rebuild) {\n  try {\n    for (const host of Array.from(views('CSCoverSheetView'))) {\n      const old = host.viewWithTag_(TAG);\n      if (old && (rebuild || !enabled)) old.removeFromSuperview();\n      else if (old) continue;\n      if (enabled) host.addSubview_(build(host.bounds()[2]));\n    }\n  } catch (e) { log('Garland: ' + e); }\n}\n\n// убираем то, что прошлая версия повесила на домашний экран\nfunction cleanHome() {\n  try {\n    for (const host of Array.from(views('SBHomeScreenView'))) {\n      const old = host.viewWithTag_(TAG);\n      if (old) old.removeFromSuperview();\n    }\n  } catch (e) { log('Garland: ' + e); }\n}\n\nfunction toggle(state) {\n  enabled = state;\n  cleanHome();\n  apply(true);\n  log('Garland 1.2.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(() => apply(true));\nonSwitch(toggle);\ntoggle(true);\nevery(5, () => { if (enabled) apply(false); });\n"
   },
   {
-   "id": "com.mtech.dock",
-   "name": "Mtech Dock",
-   "version": "1.2.0",
+   "id": "com.mtech.carrier",
+   "name": "Mtech Carrier",
+   "version": "1.0.0",
    "author": "Mtech",
-   "section": "Home Screen",
-   "description": "Лёгкая настройка дока: прозрачность подложки, скругление, подсветка, рамка и отступ снизу. Без таймера.",
+   "section": "Status Bar",
+   "description": "Свой текст в статус-баре вместо оператора, времени или LTE/5G. Без таймера и нагрузки.",
    "prefs": [
     {
-     "key": "bg_alpha",
-     "title": "Прозрачность подложки, %",
+     "key": "mode",
+     "title": "Где менять (0-оператор, 1-время, 2-LTE/5G)",
      "kind": "slider",
-     "default": 45,
+     "default": 0,
      "min": 0,
-     "max": 100,
-     "step": 5
-    },
-    {
-     "key": "radius",
-     "title": "Скругление углов",
-     "kind": "slider",
-     "default": 32,
-     "min": 0,
-     "max": 48,
+     "max": 2,
      "step": 1
     },
     {
-     "key": "tint",
-     "title": "Цветная подсветка дока",
+     "key": "preset",
+     "title": "Текст (0-Mtech 👻, 1-Mtech, 2-2027, 3-VIP, 4-★Mtech★, 5-👻)",
+     "kind": "slider",
+     "default": 0,
+     "min": 0,
+     "max": 5,
+     "step": 1
+    },
+    {
+     "key": "fit",
+     "title": "Уменьшать текст, если не влезает",
      "kind": "switch",
      "default": true
     },
     {
-     "key": "border",
-     "title": "Тонкая рамка",
+     "key": "keep_cc",
+     "title": "Не менять в Пункте управления",
      "kind": "switch",
      "default": true
-    },
-    {
-     "key": "border_w",
-     "title": "Толщина рамки, px",
-     "kind": "slider",
-     "default": 1,
-     "min": 1,
-     "max": 4,
-     "step": 1
-    },
-    {
-     "key": "color",
-     "title": "Цвет (0-бел, 1-лёд, 2-зол, 3-мята, 4-роз)",
-     "kind": "slider",
-     "default": 0,
-     "min": 0,
-     "max": 4,
-     "step": 1
-    },
-    {
-     "key": "lift",
-     "title": "Отступ снизу (парение), px",
-     "kind": "slider",
-     "default": 0,
-     "min": 0,
-     "max": 24,
-     "step": 1
     }
    ],
-   "script": "// Mtech Dock 1.2.0: лёгкая настройка дока без таймера.\n// Находит подложку дока даже если она вложена глубоко или переименована в новой iOS.\nconst TAG = 26123102;\nconst KEY_ALPHA = 'mtech.dock.alpha';\nconst KEY_LIFT = 'mtech.dock.lift';\nlet enabled = false;\n\nconst COLORS = [\n  [1, 1, 1],         // 0: белый\n  [0.45, 0.8, 1],    // 1: лёд\n  [1, 0.82, 0.35],   // 2: золото\n  [0.35, 0.92, 0.6], // 3: мята\n  [1, 0.5, 0.82],    // 4: розовый\n];\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\nconst rgb = (r, g, b, a) => cls('UIColor').colorWithRed_green_blue_alpha_(r, g, b, a);\nconst className = v => String(v.description()).split(':')[0].replace('<', '');\n\nfunction holdAnim(layer, path, value, key) {\n  const a = cls('CAKeyframeAnimation').animationWithKeyPath_(path);\n  a.setValues_([value, value]);\n  a.setDuration_(1);\n  a.setFillMode_('forwards');\n  a.setRemovedOnCompletion_(false);\n  layer.addAnimation_forKey_(a, key);\n}\n\nfunction isIconNode(v) {\n  return /IconList|IconView|DockItem/i.test(className(v));\n}\n\nfunction containsIcons(v, depth) {\n  if (isIconNode(v)) return true;\n  if (depth >= 4) return false;\n  try {\n    for (const sub of Array.from(v.subviews())) {\n      if (containsIcons(sub, depth + 1)) return true;\n    }\n  } catch (e) {}\n  return false;\n}\n\n// Собираем все слои подложки дока (никогда не трогаем контейнеры с иконками)\nfunction findBgViews(dock) {\n  const [, , dw, dh] = dock.bounds();\n  if (dw < 100 || dh < 40) return [];\n  const byName = [];\n  const bySize = [];\n\n  function walk(parent, depth) {\n    if (depth > 3) return;\n    let subs;\n    try { subs = Array.from(parent.subviews()); } catch (e) { return; }\n    for (const sub of subs) {\n      if (sub.tag() === TAG) continue;\n      if (isIconNode(sub)) continue;\n      const name = className(sub);\n      const [, , w, h] = sub.bounds();\n      const bigEnough = w >= dw * 0.65 && h >= dh * 0.45;\n      if (containsIcons(sub, 0)) {\n        // Контейнер с иконками сам не скрываем, но заглянем внутрь\n        walk(sub, depth + 1);\n        continue;\n      }\n      if (/Material|Background|Backdrop|VisualEffect|WallpaperEffect|Highlight|Platter|Blur|Glass/i.test(name)) {\n        byName.push(sub);\n      } else if (bigEnough) {\n        bySize.push(sub);\n      }\n      walk(sub, depth + 1);\n    }\n  }\n\n  walk(dock, 0);\n  // Берём либо совпавшие по имени, либо широкие не-иконные слои (сначала только верхний уровень)\n  if (byName.length) return byName;\n  return bySize;\n}\n\nfunction findDocks() {\n  const found = [];\n  const pushUnique = v => {\n    if (!v) return;\n    if (!found.some(x => x.isEqual_(v))) found.push(v);\n  };\n  for (const clsName of ['SBDockView', 'SBFloatingDockView', 'SBFloatingDockPlatterView']) {\n    try {\n      for (const v of Array.from(views(clsName))) pushUnique(v);\n    } catch (e) {}\n  }\n  if (!found.length) {\n    try {\n      for (const home of Array.from(views('SBHomeScreenView'))) {\n        const walk = (parent, depth) => {\n          for (const sub of Array.from(parent.subviews())) {\n            if (/DockView$|DockPlatterView$/i.test(className(sub))) pushUnique(sub);\n            else if (depth < 5) walk(sub, depth + 1);\n          }\n        };\n        walk(home, 0);\n      }\n    } catch (e) {}\n  }\n  return found;\n}\n\nfunction updateTint(dock, bgRef, radius, tintOn, cIdx) {\n  const old = dock.viewWithTag_(TAG);\n  if (old) old.removeFromSuperview();\n  if (!enabled || !tintOn) return;\n  let frame;\n  if (bgRef) {\n    frame = bgRef.convertRect_toView_(bgRef.bounds(), dock);\n  } else {\n    const [, , w, h] = dock.bounds();\n    frame = [12, 8, Math.max(40, w - 24), Math.max(40, h - 16)];\n  }\n  const [x, y, w, h] = frame;\n  if (w < 40 || h < 20) return;\n  const [r, g, b] = COLORS[cIdx];\n  const bar = cls('UIView').alloc().initWithFrame_([x, y, w, h]);\n  bar.setTag_(TAG);\n  bar.setUserInteractionEnabled_(false);\n  bar.setBackgroundColor_(rgb(r, g, b, 0.22));\n  bar.layer().setCornerRadius_(radius);\n  bar.setClipsToBounds_(true);\n  dock.insertSubview_atIndex_(bar, 0);\n}\n\nfunction applyDock(dock, debug) {\n  if (!dock) return;\n  try {\n    const bgAlpha = num('bg_alpha', 45, 0, 100) / 100;\n    const radius = num('radius', 32, 0, 48);\n    const lift = num('lift', 0, 0, 24);\n    const useTint = on('tint', true);\n    const useBorder = on('border', true);\n    const borderW = num('border_w', 1, 1, 4);\n    const cIdx = Math.round(num('color', 0, 0, COLORS.length - 1));\n    const [r, g, b] = COLORS[cIdx];\n\n    const bgs = findBgViews(dock);\n    if (debug) {\n      log('Dock ' + className(dock) + ' bgs=' + bgs.length + ' [' + bgs.map(className).join(', ') + ']');\n    }\n\n    for (const bg of bgs) {\n      const layer = bg.layer();\n      if (enabled) {\n        holdAnim(layer, 'opacity', bgAlpha, KEY_ALPHA);\n        layer.setCornerRadius_(radius);\n        bg.setClipsToBounds_(true);\n        try {\n          if (useBorder) {\n            layer.setBorderWidth_(borderW);\n            layer.setBorderColor_(rgb(r, g, b, 0.6).CGColor());\n          } else {\n            layer.setBorderWidth_(0);\n          }\n        } catch (e) {\n          if (debug) log('Dock border skip: ' + e);\n        }\n      } else {\n        layer.removeAnimationForKey_(KEY_ALPHA);\n        try { layer.setBorderWidth_(0); } catch (e) {}\n      }\n    }\n\n    updateTint(dock, bgs[0] || null, radius, useTint, cIdx);\n\n    const dLayer = dock.layer();\n    if (enabled && lift > 0) holdAnim(dLayer, 'transform.translation.y', -lift, KEY_LIFT);\n    else dLayer.removeAnimationForKey_(KEY_LIFT);\n  } catch (e) {\n    log('Dock apply err: ' + e);\n  }\n}\n\nfunction refresh(debug) {\n  const docks = findDocks();\n  if (debug) log('Dock 1.2.0: found=' + docks.length);\n  for (const dock of docks) applyDock(dock, debug);\n}\n\nfor (const clsName of ['SBDockView', 'SBFloatingDockView', 'SBFloatingDockPlatterView']) {\n  for (const sel of ['didMoveToWindow', 'layoutSubviews']) {\n    const ok = hook(clsName, sel, (view, orig) => {\n      orig();\n      if (!enabled) return;\n      try { if (view.window()) applyDock(view, false); } catch (e) {}\n    });\n    log('Dock hook ' + clsName + '.' + sel + '=' + ok);\n  }\n}\n\nfunction toggle(state) {\n  enabled = state;\n  refresh(state);\n  log('Dock 1.2.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(() => refresh(true));\nonSwitch(toggle);\ntoggle(true);\n"
+   "script": "// Mtech Carrier: свой текст в статус-баре (вместо оператора, времени или LTE/5G).\n// Без таймера: срабатывает только при появлении/обновлении текста. Пункт управления не трогается.\nconst MY_TEXT = 'Mtech 👻'; // Можно вписать любой свой текст (пресет 0)\nconst PRESETS = [\n  MY_TEXT,     // 0: свой текст\n  'Mtech',     // 1\n  '2027',      // 2\n  'VIP',       // 3\n  '★ Mtech ★', // 4\n  '👻',        // 5\n];\n\nlet enabled = false;\nlet busy = false;\nlet seen = []; // {view, kind, text}\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\n\nfunction targetKind() {\n  const m = Math.round(num('mode', 0, 0, 2));\n  if (m === 1) return 'time';\n  if (m === 2) return 'net';\n  return 'carrier';\n}\n\nfunction chosenText() {\n  const i = Math.round(num('preset', 0, 0, PRESETS.length - 1));\n  return PRESETS[i];\n}\n\nfunction isPreset(text) {\n  return PRESETS.indexOf(text) !== -1;\n}\n\nfunction kindOf(text) {\n  if (/^\\d{1,2}[:.]\\d{2}/.test(text)) return 'time';\n  if (/^(LTE\\+?|5G[+A-Z]*|4G\\+?|3G|E|G)$/i.test(text)) return 'net';\n  return text ? 'carrier' : null;\n}\n\nfunction inControlCenter(view) {\n  for (let v = view, i = 0; v && i < 12; i++, v = v.superview()) {\n    if (/CCUI|ControlCenter/i.test(String(v.description()).split(':')[0])) return true;\n  }\n  return false;\n}\n\nfunction applyView(view) {\n  if (!view || busy) return;\n  busy = true;\n  try {\n    const text = String(view.text() ?? '');\n    let item = seen.find(s => {\n      try { return s.view.isEqual_(view); } catch (e) { return false; }\n    });\n    const presetNow = isPreset(text);\n    const kind = presetNow && item ? item.kind : kindOf(text);\n    if (!kind) return;\n\n    if (!item) {\n      item = { view, kind, text: presetNow ? '' : text };\n      seen.push(item);\n      if (seen.length > 40) seen.shift();\n    } else {\n      item.kind = kind;\n      if (!presetNow) item.text = text;\n    }\n\n    const skipCC = on('keep_cc', true) && inControlCenter(view);\n    const want = enabled && !skipCC && kind === targetKind();\n\n    if (want) {\n      const next = chosenText();\n      if (text !== next) {\n        if (on('fit', true)) view.setAdjustsFontSizeToFitWidth_(true);\n        view.setText_(next);\n      }\n    } else if (presetNow && item.text) {\n      view.setText_(item.text);\n    }\n  } catch (e) {\n    log('Carrier: ' + e);\n  } finally {\n    busy = false;\n  }\n}\n\nfunction refresh() {\n  try {\n    for (const view of Array.from(views('STUIStatusBarStringView'))) {\n      applyView(view);\n    }\n  } catch (e) {\n    log('Carrier refresh: ' + e);\n  }\n}\n\nfor (const sel of ['didMoveToWindow', 'setText_']) {\n  const ok = hook('STUIStatusBarStringView', sel, (view, orig) => {\n    orig();\n    if (!enabled || busy) return;\n    try { if (view.window()) applyView(view); } catch (e) {}\n  });\n  log('Carrier hook ' + sel + '=' + ok);\n}\n\nfunction toggle(state) {\n  enabled = state;\n  refresh();\n  log('Carrier 1.0.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(refresh);\nonSwitch(toggle);\ntoggle(true);\n"
   }
  ]
 }
