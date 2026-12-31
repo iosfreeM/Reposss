@@ -1,7 +1,6 @@
 // Mtech Snow: снег на экране блокировки и домашнем экране
 const TAG = 26123100;
 let enabled = false;
-let lastReport = '';
 let layers = []; // {host, box}
 
 function num(key, def, min, max) {
@@ -42,7 +41,7 @@ function build(host) {
   const [, , w, h] = host.bounds();
   if (w < 100 || h < 100) return;
   const cfg = {
-    count: Math.round(num('count', 60, 20, 120)),
+    count: Math.round(num('count', 35, 20, 120)),
     size: num('size', 14, 8, 28),
     fall: num('fall', 9, 4, 20),
     wind: num('wind', 20, -100, 100),
@@ -79,102 +78,131 @@ function scan() {
 }
 
 // ---------- сугробы ----------
-const ZONE = 40; // высота полосы сугроба и зоны смахивания
-let drifts = []; // {src, host, snow, swipe, n, w}
+// Холмик строится один раз, а растёт силами Core Animation: без вызовов на каждый кадр
+const ZONE = 30;
+let drifts = []; // {src, host, box, snow, swipe, w, busy}
+let tick = 0;
 
 function isHome(v) { return views('SBHomeScreenView').some(h => h.isEqual_(v)); }
 
 function removeDrift(d) {
-  try { d.snow.removeFromSuperview(); d.swipe.removeFromSuperview(); }
+  try { d.box.removeFromSuperview(); d.swipe.removeFromSuperview(); }
   catch (e) { log('Snow: ' + e); }
 }
 
-function makeDrift(src, host, w) {
+function move(view, path, from, to, time) {
+  const a = cls('CAKeyframeAnimation').animationWithKeyPath_(path);
+  a.setValues_([from, to]);
+  a.setDuration_(time);
+  a.setFillMode_('forwards');
+  a.setRemovedOnCompletion_(false);
+  view.layer().addAnimation_forKey_(a, 'drift.' + path);
+}
+
+function grow(d) {
+  d.snow.layer().removeAllAnimations();
+  move(d.snow, 'position.y', ZONE * 1.5, ZONE / 2, num('driftTime', 40, 10, 120));
+}
+
+function makeDrift(src, host, w, height) {
+  const box = cls('UIView').alloc().initWithFrame_([0, 0, w, ZONE]);
+  box.setUserInteractionEnabled_(false);
+  box.setClipsToBounds_(true); // ровный низ, снег «лежит» на элементе
   const snow = cls('UIView').alloc().initWithFrame_([0, 0, w, ZONE]);
-  snow.setUserInteractionEnabled_(false);
-  // прозрачный скролл ловит смахивание
+  box.addSubview_(snow);
+  const white = cls('UIColor').whiteColor();
+  const count = Math.max(5, Math.min(22, Math.round(w / 13)));
+  const step = w / count;
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    const h = height * (0.35 + 0.65 * Math.sin(Math.PI * t)) * (0.8 + Math.random() * 0.4);
+    const size = Math.max(step * 1.9, h);
+    const bump = cls('UIView').alloc().initWithFrame_(
+      [t * w - size / 2, ZONE - h, size, size]);
+    bump.setBackgroundColor_(white);
+    bump.layer().setCornerRadius_(size / 2);
+    snow.addSubview_(bump);
+  }
   const swipe = cls('UIScrollView').alloc().initWithFrame_([0, 0, w, ZONE]);
   swipe.setContentSize_([w + 200, ZONE]);
   swipe.setContentOffset_([100, 0]);
   swipe.setShowsHorizontalScrollIndicator_(false);
-  host.addSubview_(snow);
+  host.addSubview_(box);
   host.addSubview_(swipe);
-  return { src, host, snow, swipe, n: 0, w };
+  const d = { src, host, box, snow, swipe, w, busy: false };
+  grow(d);
+  return d;
 }
 
-function addPuff(d, max) {
-  const size = 9 + Math.random() * 11;
-  const x = Math.random() * Math.max(1, d.w - size);
-  const hill = Math.sin(Math.PI * (x + size / 2) / d.w); // выше к середине
-  const lift = Math.random() * 14 * (d.n / max) * hill;
-  const puff = cls('UIView').alloc().initWithFrame_([x, ZONE - size * 0.45 - lift, size, size * 0.65]);
-  puff.setBackgroundColor_(cls('UIColor').whiteColor());
-  puff.layer().setCornerRadius_(size * 0.32);
-  d.snow.addSubview_(puff);
-  d.n++;
+// смахнули: снег слетает в сторону и начинает копиться заново
+function wipe(d, dir) {
+  d.busy = true;
+  const mid = d.w / 2;
+  d.snow.layer().removeAllAnimations();
+  move(d.snow, 'position.x', mid, mid + dir * d.w * 1.2, 0.35);
+  after(1, () => {
+    try { grow(d); d.swipe.setContentOffset_([100, 0]); d.busy = false; }
+    catch (e) { log('Snow wipe: ' + e); }
+  });
 }
 
-function wipe(d) {
-  for (const p of Array.from(d.snow.subviews())) p.removeFromSuperview();
-  d.n = 0;
-  d.swipe.setContentOffset_([100, 0]);
-}
+// name, отступ по бокам, насколько опустить, высота холмика
+const KINDS = [
+  ['SBDockView', 0.06, 10, 16],
+  ['CSProminentTimeView', 0.13, 27, 13],
+  ['CSQuickActionsButton', 0.08, 18, 11],
+];
 
-function targets() {
-  const list = [];
-  const add = (name, inset, drop) => {
-    let found = [];
-    try { found = Array.from(views(name)); }
-    catch (e) { log('Snow views ' + name + ': ' + e); }
-    for (const v of found) list.push({ src: v, inset, drop, home: name === 'SBDockView' });
-    return found.length;
-  };
-  const dock = add('SBDockView', 0.06, 8);
-  let clock = add('CSProminentTimeView', 0.08, 8);
-  if (!clock) clock = add('SBFLockScreenDateView', 0.18, 14);
-  const buttons = add('CSQuickActionsButton', 0.04, 5);
-  const report = 'dock=' + dock + ' clock=' + clock + ' buttons=' + buttons;
-  if (report !== lastReport) { log('Snow: ' + report); lastReport = report; }
-  return list;
+function layout() {
+  for (const [name, inset, drop, height] of KINDS) {
+    try {
+      const home = name === 'SBDockView';
+      for (const src of Array.from(views(name))) {
+        if (!src.window()) continue;
+        const host = home ? src.superview()
+          : Array.from(views('CSCoverSheetView')).find(h => h.window() && h.window().isEqual_(src.window()));
+        if (!host) continue;
+        const [, , bw, bh] = src.bounds();
+        const [x, y, w] = src.convertRect_toView_([0, 0, bw, bh], host);
+        // мелкие служебные копии часов и даты пропускаем
+        if (name === 'CSProminentTimeView' && (bh < 60 || y < 40)) continue;
+        const width = w * (1 - 2 * inset);
+        if (width < 20) continue;
+        let d = drifts.find(v => v.src.isEqual_(src));
+        if (d && (Math.abs(d.w - width) > 2 || !d.host.isEqual_(host))) {
+          removeDrift(d);
+          drifts = drifts.filter(v => v !== d);
+          d = null;
+        }
+        if (!d) {
+          d = makeDrift(src, host, width, height);
+          drifts.push(d);
+          log('Snow drift ' + name + ' x=' + Math.round(x) + ' y=' + Math.round(y) + ' w=' + Math.round(w) + ' h=' + Math.round(bh));
+        }
+        const frame = [x + w * inset, y + drop - ZONE, width, ZONE];
+        d.box.setFrame_(frame);
+        d.swipe.setFrame_(frame);
+        host.bringSubviewToFront_(d.box);
+        host.bringSubviewToFront_(d.swipe);
+      }
+    } catch (e) { log('Snow drift ' + name + ': ' + e); }
+  }
 }
 
 function updateDrifts() {
   if (!enabled || !(pref('drift') ?? true)) return;
-  const seconds = num('driftTime', 40, 10, 120);
-  for (const t of targets()) {
-    try {
-      let d = drifts.find(x => x.src.isEqual_(t.src));
-      if (!t.src.window()) continue;
-      const host = t.home ? t.src.superview()
-        : Array.from(views('CSCoverSheetView')).find(h => h.window() && h.window().isEqual_(t.src.window()));
-      if (!host) continue;
-      const [, , bw, bh] = t.src.bounds();
-      const [x, y, w] = t.src.convertRect_toView_([0, 0, bw, bh], host);
-      const width = w * (1 - 2 * t.inset);
-      if (width < 20) continue;
-      if (d && (Math.abs(d.w - width) > 2 || !d.host.isEqual_(host))) {
-        removeDrift(d);
-        drifts = drifts.filter(x => x !== d);
-        d = null;
-      }
-      if (!d) { d = makeDrift(t.src, host, width); drifts.push(d); }
-      const frame = [x + w * t.inset, y + t.drop - ZONE, width, ZONE];
-      d.snow.setFrame_(frame);
-      d.swipe.setFrame_(frame);
-      host.bringSubviewToFront_(d.snow);
-      host.bringSubviewToFront_(d.swipe);
-
-      if (Math.abs(d.swipe.contentOffset()[0] - 100) > 6) { wipe(d); continue; }
-      const max = Math.min(90, Math.round(width / 3.5));
-      d.todo = (d.todo || 0) + max / seconds;
-      while (d.todo >= 1 && d.n < max) { addPuff(d, max); d.todo--; }
-    } catch (e) { log('Snow drift: ' + e); }
+  if (tick++ % 5 === 0) layout(); // положение проверяем редко
+  for (const d of drifts) {
+    if (d.busy) continue;
+    const shift = d.swipe.contentOffset()[0] - 100;
+    if (Math.abs(shift) > 6) wipe(d, shift > 0 ? -1 : 1);
   }
 }
 
 function clear() {
   drifts.forEach(removeDrift);
   drifts = [];
+  tick = 0;
   for (const l of layers) {
     try { l.box.removeFromSuperview(); } catch (e) { log('Snow: ' + e); }
   }
@@ -187,15 +215,15 @@ function toggle(on) {
   enabled = on;
   rebuild();
   if (!on) return;
-  log('Snow 1.3.0: on, layers=' + layers.length + ' drift=' + pref('drift'));
-  lastReport = '';
+  log('Snow 1.4.0: on, layers=' + layers.length + ' drift=' + pref('drift'));
   try { updateDrifts(); } catch (e) { log('Snow drift start: ' + e); }
 }
 
 onPrefs(rebuild);
 onSwitch(toggle);
 toggle(true);
+let beat = 0;
 every(1, () => {
-  scan();
+  if (beat++ % 3 === 0) scan();
   try { updateDrifts(); } catch (e) { log('Snow drift loop: ' + e); }
 });
