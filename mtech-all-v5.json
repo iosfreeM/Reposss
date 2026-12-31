@@ -1,0 +1,106 @@
+{
+  "name": "Mtech Source",
+  "description": "Твики Mtech",
+  "packages": [
+    {
+      "id": "com.mtech.snow",
+      "name": "Mtech Snow",
+      "version": "1.5.0",
+      "author": "Mtech",
+      "section": "Home & Lock Screen",
+      "description": "Снег на экране блокировки и домашнем экране.",
+      "prefs": [
+        {
+          "key": "home",
+          "title": "Снег на домашнем экране",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "count",
+          "title": "Снежинок",
+          "kind": "slider",
+          "default": 35,
+          "min": 20,
+          "max": 120,
+          "step": 1
+        },
+        {
+          "key": "size",
+          "title": "Размер",
+          "kind": "slider",
+          "default": 14,
+          "min": 8,
+          "max": 28,
+          "step": 1
+        },
+        {
+          "key": "fall",
+          "title": "Время падения, сек",
+          "kind": "slider",
+          "default": 9,
+          "min": 4,
+          "max": 20,
+          "step": 1
+        },
+        {
+          "key": "wind",
+          "title": "Ветер",
+          "kind": "slider",
+          "default": 20,
+          "min": -100,
+          "max": 100,
+          "step": 1
+        }
+      ],
+      "script": "// Mtech Snow: снег на экране блокировки и домашнем экране\nconst TAG = 26123100;\nlet enabled = false;\nlet layers = []; // {host, box}\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nfunction makeFlake(box, w, h, cfg) {\n  const size = cfg.size * (0.5 + Math.random());\n  const flake = cls('UILabel').alloc().initWithFrame_([0, -40, size * 1.4, size * 1.4]);\n  flake.setText_(Math.random() < 0.5 ? '❄︎' : '•');\n  flake.setFont_(cls('UIFont').systemFontOfSize_(size));\n  flake.setTextColor_(cls('UIColor').whiteColor());\n  flake.setTextAlignment_(1);\n  flake.setAlpha_(0.4 + Math.random() * 0.6);\n  box.addSubview_(flake);\n\n  const x = Math.random() * w;\n  const time = cfg.fall * (0.7 + Math.random() * 0.6);\n  const sway = 8 + Math.random() * 20;\n  const phase = Math.random() * time; // чтобы снег сразу был по всему экрану\n\n  function animate(path, values) {\n    const a = cls('CAKeyframeAnimation').animationWithKeyPath_(path);\n    a.setValues_(values);\n    a.setDuration_(time);\n    a.setRepeatCount_(100000);\n    a.setTimeOffset_(phase);\n    a.setRemovedOnCompletion_(false);\n    flake.layer().addAnimation_forKey_(a, 'snow.' + path);\n  }\n  animate('position.y', [-30, h + 30]);\n  animate('position.x', [0, 1, 2, 3, 4].map(i =>\n    x + cfg.wind * i / 4 + (i % 2 ? sway : 0)));\n}\n\nfunction build(host) {\n  const [, , w, h] = host.bounds();\n  if (w < 100 || h < 100) return;\n  const cfg = {\n    count: Math.round(num('count', 35, 20, 120)),\n    size: num('size', 14, 8, 28),\n    fall: num('fall', 9, 4, 20),\n    wind: num('wind', 20, -100, 100),\n  };\n  const box = cls('UIView').alloc().initWithFrame_([0, 0, w, h]);\n  box.setTag_(TAG);\n  box.setUserInteractionEnabled_(false); // касания проходят сквозь снег\n  box.setClipsToBounds_(true);\n  for (let i = 0; i < cfg.count; i++) makeFlake(box, w, h, cfg);\n  if (isHome(host)) host.insertSubview_atIndex_(box, 0);\n  else host.addSubview_(box);\n  layers.push({ host, box });\n}\n\nfunction scan() {\n  if (!enabled) return;\n  try {\n    const hosts = Array.from(views('CSCoverSheetView'));\n    if (pref('home') ?? true) hosts.push(...views('SBHomeScreenView'));\n    for (const host of hosts) {\n      const old = host.viewWithTag_(TAG);\n      if (old) {\n        if (layers.some(l => l.host.isEqual_(host))) {\n          if (isHome(host)) host.sendSubviewToBack_(old); // за значками\n          else host.bringSubviewToFront_(old);\n          continue;\n        }\n        old.removeFromSuperview(); // остался от прошлого запуска\n      }\n      layers = layers.filter(l => !l.host.isEqual_(host));\n      build(host);\n    }\n  } catch (e) { log('Snow: ' + e); }\n}\n\nfunction isHome(v) { return views('SBHomeScreenView').some(h => h.isEqual_(v)); }\n\nfunction clear() {\n  for (const l of layers) {\n    try { l.box.removeFromSuperview(); } catch (e) { log('Snow: ' + e); }\n  }\n  layers = [];\n}\n\nfunction rebuild() { clear(); scan(); }\n\nfunction toggle(on) {\n  enabled = on;\n  rebuild();\n  if (!on) return;\n  log('Snow 1.5.0: on, layers=' + layers.length);\n}\n\nonPrefs(rebuild);\nonSwitch(toggle);\ntoggle(true);\nevery(2, scan);\n"
+    },
+    {
+      "id": "com.mtech.status.custom",
+      "name": "Mtech Status Custom",
+      "version": "1.2.2",
+      "author": "Mtech",
+      "section": "Status Bar",
+      "description": "Безопасная настройка статус-бара: по умолчанию не трогает сеть/LTE, чтобы избежать PAC-респринга.",
+      "prefs": [
+        {
+          "key": "time",
+          "title": "Время",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "net_text",
+          "title": "Надпись LTE/5G и оператор",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "wifi",
+          "title": "Wi-Fi",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "battery",
+          "title": "Батарея",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "allow_cell",
+          "title": "Разрешить скрывать палочки сети (риск респринга)",
+          "kind": "switch",
+          "default": false
+        },
+        {
+          "key": "cell",
+          "title": "Палочки сети",
+          "kind": "switch",
+          "default": true
+        }
+      ],
+      "script": "// Mtech Status Custom 1.2.2\n// Обходит PAC_EXCEPTION при выходе из приложений: по умолчанию не трогает CellularSignalView.\nlet enabled = false;\nlet applying = false;\n\nconst prefBool = (key, def = true) => {\n  try {\n    const v = pref(key);\n    return v === undefined || v === null ? def : Boolean(v);\n  } catch (_) {\n    return def;\n  }\n};\n\nfunction safeViews(name) {\n  try {\n    const res = views(name);\n    return res ? Array.from(res) : [];\n  } catch (e) {\n    log('StatusCustom views(' + name + '): ' + e);\n    return [];\n  }\n}\n\nfunction setAlphaSafe(view, visible) {\n  if (!view) return;\n  try {\n    view.setAlpha_(visible ? 1 : 0);\n  } catch (_) {}\n}\n\nfunction applyNow() {\n  if (applying) return;\n  applying = true;\n  try {\n    const showTime = !enabled || prefBool('time', true);\n    const showNetText = !enabled || prefBool('net_text', true);\n    const showWifi = !enabled || prefBool('wifi', true);\n    const showBattery = !enabled || prefBool('battery', true);\n    const allowCell = prefBool('allow_cell', false);\n    const showCell = !enabled || prefBool('cell', true);\n\n    for (const view of safeViews('STUIStatusBarStringView')) {\n      try {\n        const txt = String(view.text() ?? '').trim();\n        const isTime = /^\\d{1,2}[:.]\\d{2}(\\s?(AM|PM))?$/i.test(txt);\n        setAlphaSafe(view, isTime ? showTime : showNetText);\n      } catch (_) {}\n    }\n\n    for (const view of safeViews('STUIStatusBarWifiSignalView')) {\n      setAlphaSafe(view, showWifi);\n    }\n\n    for (const view of safeViews('_UIBatteryView')) {\n      setAlphaSafe(view, showBattery);\n    }\n\n    if (allowCell) {\n      for (const view of safeViews('STUIStatusBarCellularSignalView')) {\n        setAlphaSafe(view, showCell);\n      }\n    }\n  } catch (e) {\n    log('StatusCustom apply: ' + e);\n  } finally {\n    applying = false;\n  }\n}\n\nfunction toggle(state) {\n  enabled = Boolean(state);\n  applyNow();\n  log('StatusCustom 1.2.2: ' + (enabled ? 'on' : 'off'));\n}\n\nonPrefs(applyNow);\nonSwitch(toggle);\ntoggle(true);\nevery(3, () => {\n  if (enabled && !applying) applyNow();\n});\n"
+    }
+  ]
+}
