@@ -1,6 +1,7 @@
 // Mtech Snow: снег на экране блокировки и домашнем экране
 const TAG = 26123100;
 let enabled = false;
+let lastReport = '';
 let layers = []; // {host, box}
 
 function num(key, def, min, max) {
@@ -80,7 +81,6 @@ function scan() {
 // ---------- сугробы ----------
 const ZONE = 40; // высота полосы сугроба и зоны смахивания
 let drifts = []; // {src, host, snow, swipe, n, w}
-let tick = 0, lastReport = '';
 
 function isHome(v) { return views('SBHomeScreenView').some(h => h.isEqual_(v)); }
 
@@ -123,7 +123,9 @@ function wipe(d) {
 function targets() {
   const list = [];
   const add = (name, inset, drop) => {
-    const found = Array.from(views(name));
+    let found = [];
+    try { found = Array.from(views(name)); }
+    catch (e) { log('Snow views ' + name + ': ' + e); }
     for (const v of found) list.push({ src: v, inset, drop, home: name === 'SBDockView' });
     return found.length;
   };
@@ -138,7 +140,6 @@ function targets() {
 
 function updateDrifts() {
   if (!enabled || !(pref('drift') ?? true)) return;
-  tick++;
   const seconds = num('driftTime', 40, 10, 120);
   for (const t of targets()) {
     try {
@@ -165,8 +166,8 @@ function updateDrifts() {
 
       if (Math.abs(d.swipe.contentOffset()[0] - 100) > 6) { wipe(d); continue; }
       const max = Math.min(90, Math.round(width / 3.5));
-      const every_ = Math.max(1, Math.round(seconds / 0.3 / max));
-      if (d.n < max && tick % every_ === 0) addPuff(d, max);
+      d.todo = (d.todo || 0) + max / seconds;
+      while (d.todo >= 1 && d.n < max) { addPuff(d, max); d.todo--; }
     } catch (e) { log('Snow drift: ' + e); }
   }
 }
@@ -185,11 +186,16 @@ function rebuild() { clear(); scan(); }
 function toggle(on) {
   enabled = on;
   rebuild();
-  if (on) log('Snow: on, layers=' + layers.length);
+  if (!on) return;
+  log('Snow 1.3.0: on, layers=' + layers.length + ' drift=' + pref('drift'));
+  lastReport = '';
+  try { updateDrifts(); } catch (e) { log('Snow drift start: ' + e); }
 }
 
 onPrefs(rebuild);
 onSwitch(toggle);
 toggle(true);
-every(2, scan);
-every(0.3, updateDrifts);
+every(1, () => {
+  scan();
+  try { updateDrifts(); } catch (e) { log('Snow drift loop: ' + e); }
+});
