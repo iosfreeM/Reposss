@@ -1,4 +1,4 @@
-// Mtech Snow: снег на экране блокировки
+// Mtech Snow: снег на экране блокировки и домашнем экране
 const TAG = 26123100;
 let enabled = false;
 let layers = []; // {host, box}
@@ -58,10 +58,15 @@ function build(host) {
 function scan() {
   if (!enabled) return;
   try {
-    for (const host of views('CSCoverSheetView')) {
+    const hosts = Array.from(views('CSCoverSheetView'));
+    if (pref('home') ?? true) hosts.push(...views('SBHomeScreenView'));
+    for (const host of hosts) {
       const old = host.viewWithTag_(TAG);
       if (old) {
-        if (layers.some(l => l.host.isEqual_(host))) continue;
+        if (layers.some(l => l.host.isEqual_(host))) {
+          host.bringSubviewToFront_(old); // чтобы снег не прятался под значками
+          continue;
+        }
         old.removeFromSuperview(); // остался от прошлого запуска
       }
       layers = layers.filter(l => !l.host.isEqual_(host));
