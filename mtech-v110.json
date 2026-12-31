@@ -1,0 +1,59 @@
+{
+ "name": "Mtech Source",
+ "description": "Твики Mtech",
+ "packages": [
+  {
+   "id": "com.mtech.snow",
+   "name": "Mtech Snow",
+   "version": "1.1.0",
+   "author": "Mtech",
+   "section": "Home & Lock Screen",
+   "description": "Снег на экране блокировки и домашнем экране.",
+   "prefs": [
+    {
+     "key": "home",
+     "title": "Снег на домашнем экране",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "count",
+     "title": "Снежинок",
+     "kind": "slider",
+     "default": 60,
+     "min": 20,
+     "max": 120,
+     "step": 1
+    },
+    {
+     "key": "size",
+     "title": "Размер",
+     "kind": "slider",
+     "default": 14,
+     "min": 8,
+     "max": 28,
+     "step": 1
+    },
+    {
+     "key": "fall",
+     "title": "Время падения, сек",
+     "kind": "slider",
+     "default": 9,
+     "min": 4,
+     "max": 20,
+     "step": 1
+    },
+    {
+     "key": "wind",
+     "title": "Ветер",
+     "kind": "slider",
+     "default": 20,
+     "min": -100,
+     "max": 100,
+     "step": 1
+    }
+   ],
+   "script": "// Mtech Snow: снег на экране блокировки и домашнем экране\nconst TAG = 26123100;\nlet enabled = false;\nlet layers = []; // {host, box}\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nfunction makeFlake(box, w, h, cfg) {\n  const size = cfg.size * (0.5 + Math.random());\n  const flake = cls('UILabel').alloc().initWithFrame_([0, -40, size * 1.4, size * 1.4]);\n  flake.setText_(Math.random() < 0.5 ? '❄︎' : '•');\n  flake.setFont_(cls('UIFont').systemFontOfSize_(size));\n  flake.setTextColor_(cls('UIColor').whiteColor());\n  flake.setTextAlignment_(1);\n  flake.setAlpha_(0.4 + Math.random() * 0.6);\n  box.addSubview_(flake);\n\n  const x = Math.random() * w;\n  const time = cfg.fall * (0.7 + Math.random() * 0.6);\n  const sway = 8 + Math.random() * 20;\n  const phase = Math.random() * time; // чтобы снег сразу был по всему экрану\n\n  function animate(path, values) {\n    const a = cls('CAKeyframeAnimation').animationWithKeyPath_(path);\n    a.setValues_(values);\n    a.setDuration_(time);\n    a.setRepeatCount_(100000);\n    a.setTimeOffset_(phase);\n    a.setRemovedOnCompletion_(false);\n    flake.layer().addAnimation_forKey_(a, 'snow.' + path);\n  }\n  animate('position.y', [-30, h + 30]);\n  animate('position.x', [0, 1, 2, 3, 4].map(i =>\n    x + cfg.wind * i / 4 + (i % 2 ? sway : 0)));\n}\n\nfunction build(host) {\n  const [, , w, h] = host.bounds();\n  if (w < 100 || h < 100) return;\n  const cfg = {\n    count: Math.round(num('count', 60, 20, 120)),\n    size: num('size', 14, 8, 28),\n    fall: num('fall', 9, 4, 20),\n    wind: num('wind', 20, -100, 100),\n  };\n  const box = cls('UIView').alloc().initWithFrame_([0, 0, w, h]);\n  box.setTag_(TAG);\n  box.setUserInteractionEnabled_(false); // касания проходят сквозь снег\n  box.setClipsToBounds_(true);\n  for (let i = 0; i < cfg.count; i++) makeFlake(box, w, h, cfg);\n  host.addSubview_(box);\n  layers.push({ host, box });\n}\n\nfunction scan() {\n  if (!enabled) return;\n  try {\n    const hosts = Array.from(views('CSCoverSheetView'));\n    if (pref('home') ?? true) hosts.push(...views('SBHomeScreenView'));\n    for (const host of hosts) {\n      const old = host.viewWithTag_(TAG);\n      if (old) {\n        if (layers.some(l => l.host.isEqual_(host))) {\n          host.bringSubviewToFront_(old); // чтобы снег не прятался под значками\n          continue;\n        }\n        old.removeFromSuperview(); // остался от прошлого запуска\n      }\n      layers = layers.filter(l => !l.host.isEqual_(host));\n      build(host);\n    }\n  } catch (e) { log('Snow: ' + e); }\n}\n\nfunction clear() {\n  for (const l of layers) {\n    try { l.box.removeFromSuperview(); } catch (e) { log('Snow: ' + e); }\n  }\n  layers = [];\n}\n\nfunction rebuild() { clear(); scan(); }\n\nfunction toggle(on) {\n  enabled = on;\n  rebuild();\n  if (on) log('Snow: on, layers=' + layers.length);\n}\n\nonPrefs(rebuild);\nonSwitch(toggle);\ntoggle(true);\nevery(2, scan);\n"
+  }
+ ]
+}
