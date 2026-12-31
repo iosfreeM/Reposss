@@ -158,11 +158,17 @@
   {
    "id": "com.mtech.carrier",
    "name": "Mtech Carrier",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "author": "Mtech",
    "section": "Status Bar",
    "description": "Свой текст в статус-баре вместо оператора, времени или LTE/5G. Без таймера и нагрузки.",
    "prefs": [
+    {
+     "key": "custom_text",
+     "title": "Свой текст",
+     "kind": "text",
+     "default": "Mtech 👻"
+    },
     {
      "key": "mode",
      "title": "Где менять (0-оператор, 1-время, 2-LTE/5G)",
@@ -170,15 +176,6 @@
      "default": 0,
      "min": 0,
      "max": 2,
-     "step": 1
-    },
-    {
-     "key": "preset",
-     "title": "Текст (0-Mtech 👻, 1-Mtech, 2-2027, 3-VIP, 4-★Mtech★, 5-👻)",
-     "kind": "slider",
-     "default": 0,
-     "min": 0,
-     "max": 5,
      "step": 1
     },
     {
@@ -194,7 +191,7 @@
      "default": true
     }
    ],
-   "script": "// Mtech Carrier: свой текст в статус-баре (вместо оператора, времени или LTE/5G).\n// Без таймера: срабатывает только при появлении/обновлении текста. Пункт управления не трогается.\nconst MY_TEXT = 'Mtech 👻'; // Можно вписать любой свой текст (пресет 0)\nconst PRESETS = [\n  MY_TEXT,     // 0: свой текст\n  'Mtech',     // 1\n  '2027',      // 2\n  'VIP',       // 3\n  '★ Mtech ★', // 4\n  '👻',        // 5\n];\n\nlet enabled = false;\nlet busy = false;\nlet seen = []; // {view, kind, text}\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\n\nfunction targetKind() {\n  const m = Math.round(num('mode', 0, 0, 2));\n  if (m === 1) return 'time';\n  if (m === 2) return 'net';\n  return 'carrier';\n}\n\nfunction chosenText() {\n  const i = Math.round(num('preset', 0, 0, PRESETS.length - 1));\n  return PRESETS[i];\n}\n\nfunction isPreset(text) {\n  return PRESETS.indexOf(text) !== -1;\n}\n\nfunction kindOf(text) {\n  if (/^\\d{1,2}[:.]\\d{2}/.test(text)) return 'time';\n  if (/^(LTE\\+?|5G[+A-Z]*|4G\\+?|3G|E|G)$/i.test(text)) return 'net';\n  return text ? 'carrier' : null;\n}\n\nfunction inControlCenter(view) {\n  for (let v = view, i = 0; v && i < 12; i++, v = v.superview()) {\n    if (/CCUI|ControlCenter/i.test(String(v.description()).split(':')[0])) return true;\n  }\n  return false;\n}\n\nfunction applyView(view) {\n  if (!view || busy) return;\n  busy = true;\n  try {\n    const text = String(view.text() ?? '');\n    let item = seen.find(s => {\n      try { return s.view.isEqual_(view); } catch (e) { return false; }\n    });\n    const presetNow = isPreset(text);\n    const kind = presetNow && item ? item.kind : kindOf(text);\n    if (!kind) return;\n\n    if (!item) {\n      item = { view, kind, text: presetNow ? '' : text };\n      seen.push(item);\n      if (seen.length > 40) seen.shift();\n    } else {\n      item.kind = kind;\n      if (!presetNow) item.text = text;\n    }\n\n    const skipCC = on('keep_cc', true) && inControlCenter(view);\n    const want = enabled && !skipCC && kind === targetKind();\n\n    if (want) {\n      const next = chosenText();\n      if (text !== next) {\n        if (on('fit', true)) view.setAdjustsFontSizeToFitWidth_(true);\n        view.setText_(next);\n      }\n    } else if (presetNow && item.text) {\n      view.setText_(item.text);\n    }\n  } catch (e) {\n    log('Carrier: ' + e);\n  } finally {\n    busy = false;\n  }\n}\n\nfunction refresh() {\n  try {\n    for (const view of Array.from(views('STUIStatusBarStringView'))) {\n      applyView(view);\n    }\n  } catch (e) {\n    log('Carrier refresh: ' + e);\n  }\n}\n\nfor (const sel of ['didMoveToWindow', 'setText_']) {\n  const ok = hook('STUIStatusBarStringView', sel, (view, orig) => {\n    orig();\n    if (!enabled || busy) return;\n    try { if (view.window()) applyView(view); } catch (e) {}\n  });\n  log('Carrier hook ' + sel + '=' + ok);\n}\n\nfunction toggle(state) {\n  enabled = state;\n  refresh();\n  log('Carrier 1.0.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(refresh);\nonSwitch(toggle);\ntoggle(true);\n"
+   "script": "// Mtech Carrier 1.1.0: свой текст в статус-баре (вместо оператора, времени или LTE/5G).\n// Без таймера: срабатывает только при появлении/обновлении текста. Пункт управления не трогается.\nconst DEFAULT_TEXT = 'Mtech 👻'; // Запасной текст, если поле ввода пустое или не поддерживается приложением\n\nlet enabled = false;\nlet busy = false;\nlet seen = []; // {view, kind, text}\nlet usedTexts = [DEFAULT_TEXT]; // запоминаем все подставленные нами строки, чтобы уметь вернуть оригинал\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\n\nfunction targetKind() {\n  const m = Math.round(num('mode', 0, 0, 2));\n  if (m === 1) return 'time';\n  if (m === 2) return 'net';\n  return 'carrier';\n}\n\nfunction chosenText() {\n  const raw = pref('custom_text');\n  const t = raw !== undefined && raw !== null ? String(raw).trim() : '';\n  const result = t || DEFAULT_TEXT;\n  if (usedTexts.indexOf(result) === -1) {\n    usedTexts.push(result);\n    if (usedTexts.length > 20) usedTexts.shift();\n  }\n  return result;\n}\n\nfunction isOurs(text) {\n  return usedTexts.indexOf(text) !== -1;\n}\n\nfunction kindOf(text) {\n  if (/^\\d{1,2}[:.]\\d{2}/.test(text)) return 'time';\n  if (/^(LTE\\+?|5G[+A-Z]*|4G\\+?|3G|E|G)$/i.test(text)) return 'net';\n  return text ? 'carrier' : null;\n}\n\nfunction inControlCenter(view) {\n  for (let v = view, i = 0; v && i < 12; i++, v = v.superview()) {\n    if (/CCUI|ControlCenter/i.test(String(v.description()).split(':')[0])) return true;\n  }\n  return false;\n}\n\nfunction applyView(view) {\n  if (!view || busy) return;\n  busy = true;\n  try {\n    const text = String(view.text() ?? '');\n    let item = seen.find(s => {\n      try { return s.view.isEqual_(view); } catch (e) { return false; }\n    });\n    const oursNow = isOurs(text);\n    const kind = oursNow && item ? item.kind : kindOf(text);\n    if (!kind) return;\n\n    if (!item) {\n      item = { view, kind, text: oursNow ? '' : text };\n      seen.push(item);\n      if (seen.length > 40) seen.shift();\n    } else {\n      item.kind = kind;\n      if (!oursNow) item.text = text;\n    }\n\n    const skipCC = on('keep_cc', true) && inControlCenter(view);\n    const want = enabled && !skipCC && kind === targetKind();\n\n    if (want) {\n      const next = chosenText();\n      if (text !== next) {\n        if (on('fit', true)) view.setAdjustsFontSizeToFitWidth_(true);\n        view.setText_(next);\n      }\n    } else if (oursNow && item.text) {\n      view.setText_(item.text);\n    }\n  } catch (e) {\n    log('Carrier: ' + e);\n  } finally {\n    busy = false;\n  }\n}\n\nfunction refresh() {\n  try {\n    for (const view of Array.from(views('STUIStatusBarStringView'))) {\n      applyView(view);\n    }\n  } catch (e) {\n    log('Carrier refresh: ' + e);\n  }\n}\n\nfor (const sel of ['didMoveToWindow', 'setText_']) {\n  const ok = hook('STUIStatusBarStringView', sel, (view, orig) => {\n    orig();\n    if (!enabled || busy) return;\n    try { if (view.window()) applyView(view); } catch (e) {}\n  });\n  log('Carrier hook ' + sel + '=' + ok);\n}\n\nfunction toggle(state) {\n  enabled = state;\n  refresh();\n  log('Carrier 1.1.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(refresh);\nonSwitch(toggle);\ntoggle(true);\n"
   }
  ]
 }
