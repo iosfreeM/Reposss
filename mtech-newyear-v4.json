@@ -197,6 +197,57 @@
       "script": "// Mtech HomeBar 1.6.0: смена цвета, прозрачности и скрытие нижней полоски (Home Indicator).\n// Без таймера и нагрузки: срабатывает только при появлении/перерисовке полоски и смене настроек.\nconst TAG = 26123104;\nconst KEY_HIDE = 'mtech.homebar.hide';\nconst KEY_PULSE = 'mtech.homebar.pulse';\nlet enabled = false;\n\nconst COLORS = [\n  [1, 1, 1],          // 0: белый\n  [1, 0.25, 0.25],    // 1: красный\n  [1, 0.58, 0.15],    // 2: оранжевый\n  [1, 0.84, 0.22],    // 3: золотой\n  [0.25, 0.9, 0.52],  // 4: мята / зелёный\n  [0.35, 0.82, 1],    // 5: лёд / голубой\n  [0.25, 0.5, 1],     // 6: синий\n  [0.68, 0.4, 1],     // 7: фиолетовый\n  [1, 0.42, 0.78],    // 8: розовый\n];\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\nconst rgb = (r, g, b, a) => cls('UIColor').colorWithRed_green_blue_alpha_(r, g, b, a);\nconst className = v => String(v.description()).split(':')[0].replace('<', '');\n\nfunction holdOpacity(layer, value, key) {\n  const a = cls('CAKeyframeAnimation').animationWithKeyPath_('opacity');\n  a.setValues_([value, value]);\n  a.setDuration_(1);\n  a.setFillMode_('forwards');\n  a.setRemovedOnCompletion_(false);\n  layer.addAnimation_forKey_(a, key);\n}\n\nfunction pulseOpacity(layer, maxAlpha) {\n  const a = cls('CAKeyframeAnimation').animationWithKeyPath_('opacity');\n  a.setValues_([maxAlpha, Math.max(0.15, maxAlpha * 0.28), maxAlpha]);\n  a.setDuration_(2.6);\n  a.setRepeatCount_(100000);\n  a.setRemovedOnCompletion_(false);\n  layer.addAnimation_forKey_(a, KEY_PULSE);\n}\n\nfunction isPillView(v) {\n  if (!v) return false;\n  return /PillView/i.test(className(v));\n}\n\nfunction findPillsIn(root, depth, out) {\n  if (!root || depth > 4) return;\n  let subs;\n  try { subs = Array.from(root.subviews()); } catch (e) { return; }\n  for (const sub of subs) {\n    try { if (sub.tag() === TAG) continue; } catch (e) {}\n    if (isPillView(sub)) out.push(sub);\n    else findPillsIn(sub, depth + 1, out);\n  }\n}\n\nfunction applyPill(pill) {\n  if (!pill) return;\n  try {\n    const host = pill.superview() || pill;\n    const old = host.viewWithTag_(TAG);\n    if (old) old.removeFromSuperview();\n\n    const pLayer = pill.layer();\n    if (!enabled) {\n      pLayer.removeAnimationForKey_(KEY_HIDE);\n      return;\n    }\n\n    holdOpacity(pLayer, 0, KEY_HIDE);\n    if (on('hide', false)) return;\n\n    const [x, y, w, h] = pill.convertRect_toView_(pill.bounds(), host);\n    if (w < 20 || h < 1) return;\n\n    const cIdx = Math.round(num('color', 5, 0, COLORS.length - 1));\n    const [r, g, b] = COLORS[cIdx];\n    const alpha = num('alpha', 100, 10, 100) / 100;\n\n    const bar = cls('UIView').alloc().initWithFrame_([x, y, w, h]);\n    bar.setTag_(TAG);\n    bar.setUserInteractionEnabled_(false);\n    bar.setBackgroundColor_(rgb(r, g, b, alpha));\n    bar.layer().setCornerRadius_(h / 2);\n    host.addSubview_(bar);\n\n    if (on('pulse', false)) {\n      pulseOpacity(bar.layer(), 1);\n    }\n  } catch (e) {\n    log('HomeBar: ' + e);\n  }\n}\n\nfunction applyGrabber(grabber) {\n  const pills = [];\n  findPillsIn(grabber, 0, pills);\n  for (const p of pills) applyPill(p);\n  return pills.length;\n}\n\nconst PILL_CLASSES = ['MTLumaDodgePillView', 'MTStaticColorPillView'];\nconst GRABBER_CLASSES = ['SBHomeGrabberView', '_UIHomeAffordanceView', 'UIHomeAffordanceView'];\n\nfunction refresh(debug) {\n  let count = 0;\n  const seenPills = [];\n  const addUnique = p => {\n    if (!p || seenPills.some(x => x.isEqual_(p))) return;\n    seenPills.push(p);\n    applyPill(p);\n    count++;\n  };\n  for (const name of PILL_CLASSES) {\n    try {\n      for (const p of Array.from(views(name))) addUnique(p);\n    } catch (e) {}\n  }\n  if (!count) {\n    for (const name of GRABBER_CLASSES) {\n      try {\n        for (const g of Array.from(views(name))) count += applyGrabber(g);\n      } catch (e) {}\n    }\n  }\n  if (debug) {\n    log('HomeBar 1.6.0: pills=' + count);\n  }\n}\n\n// Убираем возможные остатки от версии 1.5.0\nfunction cleanupOldStatic() {\n  for (const name of ['CSCoverSheetView', 'SBHomeScreenView']) {\n    try {\n      for (const h of Array.from(views(name))) {\n        const old = h.viewWithTag_(26123105);\n        if (old) old.removeFromSuperview();\n      }\n    } catch (e) {}\n  }\n}\n\nfor (const name of PILL_CLASSES) {\n  for (const sel of ['didMoveToWindow', 'layoutSubviews']) {\n    hook(name, sel, (view, orig) => {\n      orig();\n      if (!enabled) return;\n      try { if (view.window()) applyPill(view); } catch (e) {}\n    });\n  }\n}\n\nfor (const name of GRABBER_CLASSES) {\n  hook(name, 'layoutSubviews', (view, orig) => {\n    orig();\n    if (!enabled) return;\n    try { if (view.window()) applyGrabber(view); } catch (e) {}\n  });\n}\n\nfunction toggle(state) {\n  enabled = state;\n  cleanupOldStatic();\n  refresh(state);\n  log('HomeBar 1.6.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(() => refresh(true));\nonSwitch(toggle);\ntoggle(true);\n"
     },
     {
+      "id": "com.mtech.greenline",
+      "name": "Mtech GreenLine",
+      "version": "1.0.0",
+      "author": "Mtech",
+      "section": "Пранки",
+      "description": "Показывает тонкую зелёную (или цветную) OLED-полосу в случайном месте экрана. Новое место при каждом включении.",
+      "prefs": [
+        {
+          "key": "orient",
+          "title": "Направление",
+          "kind": "choice",
+          "default": "Вертикальная",
+          "options": [
+            "Вертикальная",
+            "Горизонтальная"
+          ]
+        },
+        {
+          "key": "thickness",
+          "title": "Толщина",
+          "kind": "slider",
+          "default": 1,
+          "min": 0.5,
+          "max": 4,
+          "step": 0.5
+        },
+        {
+          "key": "color",
+          "title": "Цвет (0-зел, 1-роз, 2-бел, 3-фиол, 4-гол)",
+          "kind": "slider",
+          "default": 0,
+          "min": 0,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "glow",
+          "title": "Лёгкое свечение",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "lock",
+          "title": "На экране блокировки",
+          "kind": "switch",
+          "default": true
+        }
+      ],
+      "script": "// Mtech GreenLine 1.0.0: пранк с тонкой \"битой\" полосой OLED в случайном месте.\n// Без хуков и нагрузки: просто рисует тонкую линию поверх экрана блокировки и рабочего стола.\nconst TAG = 26123105;\nlet enabled = false;\nlet ratio = null; // 0..1 — одна и та же позиция для блокировки и рабочего стола\n\nconst COLORS = [\n  [0.2, 1.0, 0.25],   // 0: OLED зелёный\n  [1.0, 0.15, 0.65],  // 1: розовый / маджента\n  [1.0, 1.0, 1.0],    // 2: белый\n  [0.7, 0.25, 1.0],   // 3: фиолетовый\n  [0.2, 0.85, 1.0],   // 4: голубой\n];\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\nconst rgb = (r, g, b, a) => cls('UIColor').colorWithRed_green_blue_alpha_(r, g, b, a);\n\nfunction pickRatio() {\n  // не прячем полосу на самом краю экрана\n  return 0.08 + Math.random() * 0.84;\n}\n\nfunction build(host) {\n  const b = host.bounds();\n  const w = b[2];\n  const h = b[3];\n  if (w < 10 || h < 10) return null;\n  if (ratio === null) ratio = pickRatio();\n\n  const thick = num('thickness', 1, 0.5, 4);\n  const glow = on('glow', true);\n  const horiz = String(pref('orient') ?? 'Вертикальная') === 'Горизонтальная';\n  const cIdx = Math.round(num('color', 0, 0, COLORS.length - 1));\n  const [r, g, bCol] = COLORS[cIdx];\n\n  const box = cls('UIView').alloc().initWithFrame_([0, 0, w, h]);\n  box.setTag_(TAG);\n  box.setUserInteractionEnabled_(false);\n  box.setClipsToBounds_(false);\n\n  if (horiz) {\n    const y = Math.round(ratio * h);\n    if (glow) {\n      const h1 = cls('UIView').alloc().initWithFrame_([0, y - thick * 1.5, w, thick * 4]);\n      h1.setBackgroundColor_(rgb(r, g, bCol, 0.22));\n      box.addSubview_(h1);\n    }\n    const core = cls('UIView').alloc().initWithFrame_([0, y, w, thick]);\n    core.setBackgroundColor_(rgb(r, g, bCol, 1));\n    box.addSubview_(core);\n  } else {\n    const x = Math.round(ratio * w);\n    if (glow) {\n      const h1 = cls('UIView').alloc().initWithFrame_([x - thick * 1.5, 0, thick * 4, h]);\n      h1.setBackgroundColor_(rgb(r, g, bCol, 0.22));\n      box.addSubview_(h1);\n    }\n    const core = cls('UIView').alloc().initWithFrame_([x, 0, thick, h]);\n    core.setBackgroundColor_(rgb(r, g, bCol, 1));\n    box.addSubview_(core);\n  }\n\n  return box;\n}\n\nfunction getHosts() {\n  const list = [];\n  if (on('lock', true)) {\n    for (const v of Array.from(views('CSCoverSheetView'))) list.push(v);\n  }\n  for (const v of Array.from(views('SBHomeScreenView'))) list.push(v);\n  return list;\n}\n\nfunction clearAll() {\n  try {\n    const all = [\n      ...Array.from(views('CSCoverSheetView')),\n      ...Array.from(views('SBHomeScreenView')),\n    ];\n    for (const host of all) {\n      const old = host.viewWithTag_(TAG);\n      if (old) old.removeFromSuperview();\n    }\n  } catch (e) { log('GreenLine: ' + e); }\n}\n\nfunction apply(rebuild) {\n  if (!enabled) {\n    clearAll();\n    return;\n  }\n  try {\n    for (const host of getHosts()) {\n      const old = host.viewWithTag_(TAG);\n      if (old && !rebuild) {\n        host.bringSubviewToFront_(old);\n        continue;\n      }\n      if (old) old.removeFromSuperview();\n      const line = build(host);\n      if (line) host.addSubview_(line);\n    }\n    if (!on('lock', true)) {\n      for (const host of Array.from(views('CSCoverSheetView'))) {\n        const old = host.viewWithTag_(TAG);\n        if (old) old.removeFromSuperview();\n      }\n    }\n  } catch (e) { log('GreenLine: ' + e); }\n}\n\nfunction toggle(state) {\n  enabled = state;\n  if (state) ratio = pickRatio();\n  apply(true);\n  log('GreenLine 1.0.0: ' + (state ? 'on @ ' + Math.round((ratio ?? 0) * 100) + '%' : 'off'));\n}\n\nonPrefs(() => { ratio = pickRatio(); apply(true); });\nonSwitch(toggle);\ntoggle(true);\nevery(5, () => { if (enabled) apply(false); });\n"
+    },
+    {
       "id": "com.lober26.duobar.ring",
       "name": "DuoBar Ring",
       "version": "1.1.0",
