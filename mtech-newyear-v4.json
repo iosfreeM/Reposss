@@ -250,19 +250,19 @@
     {
       "id": "com.mtech.silentbell",
       "name": "Mtech SilentBell",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Mtech",
       "section": "Статус-бар",
-      "description": "Показывает перечёркнутый колокольчик возле времени в беззвучном режиме (как на iPhone 15 Pro и новее). Подходит для моделей ниже 15 Pro.",
+      "description": "Перечёркнутый колокольчик возле времени в беззвучном режиме (как на iPhone 15 Pro+). По умолчанию работает поверх всех приложений без моргания.",
       "prefs": [
         {
           "key": "mode",
           "title": "Режим отображения",
           "kind": "choice",
-          "default": "Возле времени",
+          "default": "Поверх приложений",
           "options": [
-            "Возле времени",
-            "Поверх приложений"
+            "Поверх приложений",
+            "Возле времени"
           ]
         },
         {
@@ -288,26 +288,8 @@
           "step": 1
         },
         {
-          "key": "gap",
-          "title": "Отступ от времени (режим Возле времени)",
-          "kind": "slider",
-          "default": 4,
-          "min": 0,
-          "max": 20,
-          "step": 1
-        },
-        {
-          "key": "offY",
-          "title": "Сдвиг по вертикали (режим Возле времени)",
-          "kind": "slider",
-          "default": 0,
-          "min": -10,
-          "max": 10,
-          "step": 1
-        },
-        {
           "key": "posX",
-          "title": "Позиция X (режим Поверх приложений)",
+          "title": "Позиция X (Поверх приложений)",
           "kind": "slider",
           "default": 74,
           "min": 10,
@@ -316,7 +298,7 @@
         },
         {
           "key": "posY",
-          "title": "Позиция Y (режим Поверх приложений)",
+          "title": "Позиция Y (Поверх приложений)",
           "kind": "slider",
           "default": 18,
           "min": 0,
@@ -324,13 +306,31 @@
           "step": 1
         },
         {
+          "key": "gap",
+          "title": "Отступ от времени (Возле времени)",
+          "kind": "slider",
+          "default": 4,
+          "min": 0,
+          "max": 20,
+          "step": 1
+        },
+        {
+          "key": "offY",
+          "title": "Сдвиг по вертикали (Возле времени)",
+          "kind": "slider",
+          "default": 0,
+          "min": -10,
+          "max": 10,
+          "step": 1
+        },
+        {
           "key": "always",
-          "title": "Всегда показывать (для теста позиции)",
+          "title": "Всегда показывать (для настройки позиции)",
           "kind": "switch",
           "default": false
         }
       ],
-      "script": "// Mtech SilentBell 1.0.0: значок перечёркнутого колокольчика возле времени в беззвучном режиме\n// Для iPhone ниже 15 Pro (как на моделях с кнопкой Action). Без хуков с респрингом.\nconst TAG = 26123106;\nlet enabled = false;\nlet lastMuted = null;\nlet overlayWin = null;\nlet overlayIcon = null;\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\n\nfunction isMuted() {\n  try {\n    const sb = cls('SpringBoard').sharedApplication();\n    const ringer = sb ? sb.ringerControl() : null;\n    if (!ringer) return false;\n    return Boolean(Number(ringer.call('valueForKey:', '_ringerMuted')));\n  } catch (e) {\n    log('SilentBell ringer: ' + e);\n    return false;\n  }\n}\n\nfunction shouldShow() {\n  if (!enabled) return false;\n  if (on('always', false)) return true;\n  return isMuted();\n}\n\nfunction inControlCenter(view) {\n  try {\n    for (let v = view, i = 0; v && i < 12; i++, v = v.superview()) {\n      if (/CCUI|ControlCenter/i.test(String(v.description()).split(':')[0])) return true;\n    }\n  } catch (_) {}\n  return false;\n}\n\nfunction isTimeView(view) {\n  try {\n    const text = String(view.text() ?? '');\n    return /^\\d{1,2}[:.]\\d{2}/.test(text);\n  } catch (_) { return false; }\n}\n\nfunction makeBellImage() {\n  try {\n    const img = cls('UIImage').systemImageNamed_('bell.slash.fill');\n    if (img) return img.imageWithRenderingMode_(2); // UIImageRenderingModeAlwaysTemplate\n  } catch (e) { log('SilentBell img: ' + e); }\n  return null;\n}\n\nfunction pickFixedColor() {\n  const c = String(pref('color') ?? 'Авто');\n  if (c === 'Белый') return cls('UIColor').whiteColor();\n  if (c === 'Чёрный') return cls('UIColor').blackColor();\n  if (c === 'Красный') return cls('UIColor').colorWithRed_green_blue_alpha_(1, 0.23, 0.19, 1);\n  if (c === 'Оранжевый') return cls('UIColor').colorWithRed_green_blue_alpha_(1, 0.58, 0, 1);\n  return null; // Авто\n}\n\nfunction createBellView(size, tintColor) {\n  const img = makeBellImage();\n  if (img) {\n    const iv = cls('UIImageView').alloc().initWithFrame_([0, 0, size, size]);\n    iv.setTag_(TAG);\n    iv.setImage_(img);\n    iv.setContentMode_(1); // UIViewContentModeScaleAspectFit\n    iv.setTintColor_(tintColor);\n    iv.setUserInteractionEnabled_(false);\n    return iv;\n  }\n  // запасной вариант, если SF Symbol недоступен\n  const l = cls('UILabel').alloc().initWithFrame_([0, 0, size, size]);\n  l.setTag_(TAG);\n  l.setText_('🔕');\n  l.setFont_(cls('UIFont').systemFontOfSize_(size * 0.85));\n  l.setTextAlignment_(1);\n  l.setUserInteractionEnabled_(false);\n  return l;\n}\n\nfunction clearStatusIcons() {\n  try {\n    for (const v of Array.from(views('STUIStatusBarStringView'))) {\n      const sup = v.superview();\n      if (!sup) continue;\n      const old = sup.viewWithTag_(TAG);\n      if (old) old.removeFromSuperview();\n    }\n  } catch (e) { log('SilentBell clearStatus: ' + e); }\n}\n\nfunction clearWindow() {\n  try {\n    if (overlayIcon) {\n      overlayIcon.removeFromSuperview();\n      overlayIcon = null;\n    }\n    if (overlayWin) overlayWin.setHidden_(true);\n  } catch (e) { log('SilentBell clearWin: ' + e); }\n}\n\nfunction applyStatusBar(show, rebuild) {\n  clearWindow();\n  const size = num('size', 14, 10, 22);\n  const gap = num('gap', 4, 0, 20);\n  const offY = num('offY', 0, -10, 10);\n  const fixedColor = pickFixedColor();\n\n  try {\n    for (const view of Array.from(views('STUIStatusBarStringView'))) {\n      if (!isTimeView(view) || inControlCenter(view)) continue;\n      const sup = view.superview();\n      if (!sup) continue;\n\n      let bell = sup.viewWithTag_(TAG);\n      if (!show) {\n        if (bell) bell.setHidden_(true);\n        continue;\n      }\n\n      if (bell && rebuild) {\n        bell.removeFromSuperview();\n        bell = null;\n      }\n\n      const f = view.frame();\n      const x = f[0] + f[2] + gap;\n      const y = f[1] + (f[3] - size) / 2 + offY;\n      const tint = fixedColor || view.textColor() || cls('UIColor').whiteColor();\n\n      if (!bell) {\n        bell = createBellView(size, tint);\n        sup.addSubview_(bell);\n      }\n      bell.call('setFrame:', [x, y, size, size]);\n      try { if (bell.setTintColor_) bell.setTintColor_(tint); } catch (_) {}\n      bell.setHidden_(false);\n    }\n  } catch (e) { log('SilentBell statusBar: ' + e); }\n}\n\nfunction ensureWindow() {\n  if (overlayWin) return overlayWin;\n  const app = cls('UIApplication').sharedApplication();\n  const mgr = app.windowSceneManager();\n  const scene = mgr ? mgr.embeddedDisplayWindowScene() : null;\n  if (!scene) return null;\n  const b = scene.screen().bounds();\n  const w = Math.min(b[2], b[3]);\n  const h = Math.max(b[2], b[3]);\n  const win = cls('SBFTouchPassThroughWindow').alloc().call('initWithWindowScene:role:debugName:', scene, null, 'MtechSilentBell');\n  win.call('setFrame:', [0, 0, w, h]);\n  win.call('setWindowLevel:', 1999);\n  win.setBackgroundColor_(cls('UIColor').clearColor());\n  win.setUserInteractionEnabled_(false);\n  win.setHidden_(true);\n  overlayWin = win;\n  return win;\n}\n\nfunction applyOverlay(show, rebuild) {\n  clearStatusIcons();\n  if (!show) {\n    if (overlayWin) overlayWin.setHidden_(true);\n    return;\n  }\n  const win = ensureWindow();\n  if (!win) {\n    applyStatusBar(show, rebuild);\n    return;\n  }\n  if (overlayIcon && rebuild) {\n    overlayIcon.removeFromSuperview();\n    overlayIcon = null;\n  }\n  if (!overlayIcon) {\n    const size = num('size', 14, 10, 22);\n    const x = num('posX', 74, 10, 220);\n    const y = num('posY', 18, 0, 80);\n    const tint = pickFixedColor() || cls('UIColor').whiteColor();\n    const bell = createBellView(size, tint);\n    bell.call('setFrame:', [x, y, size, size]);\n    win.addSubview_(bell);\n    overlayIcon = bell;\n  }\n  win.setHidden_(false);\n}\n\nfunction refresh(rebuild) {\n  const show = shouldShow();\n  if (String(pref('mode') ?? 'Возле времени') === 'Поверх приложений') {\n    applyOverlay(show, rebuild);\n  } else {\n    applyStatusBar(show, rebuild);\n  }\n}\n\nfunction tick() {\n  if (!enabled) return;\n  const m = isMuted();\n  if (m !== lastMuted) {\n    lastMuted = m;\n    refresh(false);\n  } else if (String(pref('mode') ?? 'Возле времени') === 'Возле времени') {\n    // подхватываем новые экземпляры статус-бара\n    refresh(false);\n  }\n}\n\nfunction toggle(state) {\n  enabled = state;\n  lastMuted = null;\n  if (!state) {\n    clearStatusIcons();\n    clearWindow();\n    log('SilentBell 1.0.0: off');\n    return;\n  }\n  lastMuted = isMuted();\n  refresh(true);\n  log('SilentBell 1.0.0: on, muted=' + lastMuted);\n}\n\nonPrefs(() => refresh(true));\nonSwitch(toggle);\ntoggle(true);\nevery(1, tick);\n"
+      "script": "// Mtech SilentBell 1.1.0: значок перечёркнутого колокольчика возле времени в беззвучном режиме\n// Без моргания при открытии приложений: постоянное окно SBFTouchPassThroughWindow (уровень 2050).\nconst TAG = 26123106;\nlet enabled = false;\nlet lastMuted = false;\nlet lastShown = null;\nlet overlayWin = null;\nlet overlayIcon = null;\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\nconst isOverlayMode = () => String(pref('mode') ?? 'Поверх приложений') === 'Поверх приложений';\n\nfunction isMuted() {\n  try {\n    const sb = cls('SpringBoard').sharedApplication();\n    const ringer = sb ? sb.ringerControl() : null;\n    if (!ringer) return lastMuted;\n    const raw = ringer.call('valueForKey:', '_ringerMuted');\n    if (raw === null || raw === undefined) return lastMuted;\n    return Boolean(Number(raw));\n  } catch (e) {\n    return lastMuted; // при кратковременной ошибке не прячем значок\n  }\n}\n\nfunction shouldShow(mutedVal) {\n  if (!enabled) return false;\n  if (on('always', false)) return true;\n  return mutedVal;\n}\n\nfunction inControlCenter(view) {\n  try {\n    for (let v = view, i = 0; v && i < 12; i++, v = v.superview()) {\n      if (/CCUI|ControlCenter/i.test(String(v.description()).split(':')[0])) return true;\n    }\n  } catch (_) {}\n  return false;\n}\n\nfunction isTimeView(view) {\n  try {\n    const text = String(view.text() ?? '');\n    return /^\\d{1,2}[:.]\\d{2}/.test(text);\n  } catch (_) { return false; }\n}\n\nfunction makeBellImage() {\n  try {\n    const img = cls('UIImage').systemImageNamed_('bell.slash.fill');\n    if (img) return img.imageWithRenderingMode_(2); // UIImageRenderingModeAlwaysTemplate\n  } catch (e) { log('SilentBell img: ' + e); }\n  return null;\n}\n\nfunction pickFixedColor() {\n  const c = String(pref('color') ?? 'Авто');\n  if (c === 'Белый') return cls('UIColor').whiteColor();\n  if (c === 'Чёрный') return cls('UIColor').blackColor();\n  if (c === 'Красный') return cls('UIColor').colorWithRed_green_blue_alpha_(1, 0.23, 0.19, 1);\n  if (c === 'Оранжевый') return cls('UIColor').colorWithRed_green_blue_alpha_(1, 0.58, 0, 1);\n  return null;\n}\n\nfunction createBellView(size, tintColor) {\n  const img = makeBellImage();\n  if (img) {\n    const iv = cls('UIImageView').alloc().initWithFrame_([0, 0, size, size]);\n    iv.setTag_(TAG);\n    iv.setImage_(img);\n    iv.setContentMode_(1);\n    iv.setTintColor_(tintColor);\n    iv.setUserInteractionEnabled_(false);\n    return iv;\n  }\n  const l = cls('UILabel').alloc().initWithFrame_([0, 0, size, size]);\n  l.setTag_(TAG);\n  l.setText_('🔕');\n  l.setFont_(cls('UIFont').systemFontOfSize_(size * 0.85));\n  l.setTextAlignment_(1);\n  l.setUserInteractionEnabled_(false);\n  return l;\n}\n\nfunction clearStatusIcons() {\n  try {\n    for (const v of Array.from(views('STUIStatusBarStringView'))) {\n      const sup = v.superview();\n      if (!sup) continue;\n      const old = sup.viewWithTag_(TAG);\n      if (old) old.removeFromSuperview();\n    }\n  } catch (e) { log('SilentBell clearStatus: ' + e); }\n}\n\nfunction hideWindow() {\n  try {\n    if (overlayWin) overlayWin.setHidden_(true);\n  } catch (e) { log('SilentBell hideWin: ' + e); }\n}\n\nfunction ensureWindow() {\n  if (overlayWin) return overlayWin;\n  const app = cls('UIApplication').sharedApplication();\n  const mgr = app.windowSceneManager();\n  const scene = mgr ? mgr.embeddedDisplayWindowScene() : null;\n  if (!scene) return null;\n  const b = scene.screen().bounds();\n  const w = Math.min(b[2], b[3]);\n  const h = Math.max(b[2], b[3]);\n  const win = cls('SBFTouchPassThroughWindow').alloc().call('initWithWindowScene:role:debugName:', scene, null, 'MtechSilentBell');\n  win.call('setFrame:', [0, 0, w, h]);\n  win.call('setWindowLevel:', 2050); // выше приложений, перехода запуска и статус-бара\n  win.setBackgroundColor_(cls('UIColor').clearColor());\n  win.setUserInteractionEnabled_(false);\n  win.setHidden_(true);\n  overlayWin = win;\n  return win;\n}\n\nfunction applyOverlay(show, rebuild) {\n  if (rebuild) clearStatusIcons();\n  const win = ensureWindow();\n  if (!win) {\n    applyStatusBar(show, rebuild);\n    return;\n  }\n  if (!show) {\n    if (lastShown !== false || rebuild) {\n      win.setHidden_(true);\n      lastShown = false;\n    }\n    return;\n  }\n  if (overlayIcon && rebuild) {\n    overlayIcon.removeFromSuperview();\n    overlayIcon = null;\n  }\n  if (!overlayIcon) {\n    const size = num('size', 14, 10, 22);\n    const x = num('posX', 74, 10, 220);\n    const y = num('posY', 18, 0, 80);\n    const tint = pickFixedColor() || cls('UIColor').whiteColor();\n    const bell = createBellView(size, tint);\n    bell.call('setFrame:', [x, y, size, size]);\n    win.addSubview_(bell);\n    overlayIcon = bell;\n  }\n  if (lastShown !== true || rebuild) {\n    win.setHidden_(false);\n    lastShown = true;\n  }\n}\n\nfunction applyStatusBar(show, rebuild) {\n  if (rebuild) hideWindow();\n  const size = num('size', 14, 10, 22);\n  const gap = num('gap', 4, 0, 20);\n  const offY = num('offY', 0, -10, 10);\n  const fixedColor = pickFixedColor();\n\n  try {\n    for (const view of Array.from(views('STUIStatusBarStringView'))) {\n      if (!isTimeView(view) || inControlCenter(view)) continue;\n      const sup = view.superview();\n      if (!sup) continue;\n\n      let bell = sup.viewWithTag_(TAG);\n      if (!show) {\n        if (bell && !bell.isHidden()) bell.setHidden_(true);\n        continue;\n      }\n\n      if (bell && !rebuild) {\n        if (bell.isHidden()) bell.setHidden_(false);\n        continue; // не трогаем фрейм/цвет каждую секунду, чтобы не моргало\n      }\n\n      if (bell) {\n        bell.removeFromSuperview();\n        bell = null;\n      }\n\n      const f = view.frame();\n      const x = f[0] + f[2] + gap;\n      const y = f[1] + (f[3] - size) / 2 + offY;\n      const tint = fixedColor || view.textColor() || cls('UIColor').whiteColor();\n\n      bell = createBellView(size, tint);\n      bell.call('setFrame:', [x, y, size, size]);\n      sup.addSubview_(bell);\n      bell.setHidden_(false);\n    }\n    lastShown = show;\n  } catch (e) { log('SilentBell statusBar: ' + e); }\n}\n\nfunction refresh(rebuild) {\n  const show = shouldShow(lastMuted);\n  if (isOverlayMode()) applyOverlay(show, rebuild);\n  else applyStatusBar(show, rebuild);\n}\n\nfunction tick() {\n  if (!enabled) return;\n  const m = isMuted();\n  if (m !== lastMuted) {\n    lastMuted = m;\n    refresh(false);\n    return;\n  }\n  // В режиме \"Возле времени\" только подхватываем новые бары без перерисовки существующих\n  if (!isOverlayMode()) applyStatusBar(shouldShow(lastMuted), false);\n}\n\nfunction toggle(state) {\n  enabled = state;\n  lastShown = null;\n  if (!state) {\n    clearStatusIcons();\n    hideWindow();\n    log('SilentBell 1.1.0: off');\n    return;\n  }\n  lastMuted = isMuted();\n  refresh(true);\n  log('SilentBell 1.1.0: on, muted=' + lastMuted + ', mode=' + (isOverlayMode() ? 'overlay' : 'statusbar'));\n}\n\nonPrefs(() => { lastShown = null; refresh(true); });\nonSwitch(toggle);\ntoggle(true);\nevery(1, tick);\n"
     }
   ]
 }
