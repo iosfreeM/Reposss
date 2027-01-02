@@ -1,0 +1,490 @@
+{
+ "name": "Mtech Source",
+ "description": "Твики Mtech",
+ "packages": [
+  {
+   "id": "com.mtech.snow",
+   "name": "Mtech Snow",
+   "version": "1.5.0",
+   "author": "Mtech",
+   "section": "Home & Lock Screen",
+   "description": "Снег на экране блокировки и домашнем экране.",
+   "prefs": [
+    {
+     "key": "home",
+     "title": "Снег на домашнем экране",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "count",
+     "title": "Снежинок",
+     "kind": "slider",
+     "default": 35,
+     "min": 20,
+     "max": 120,
+     "step": 1
+    },
+    {
+     "key": "size",
+     "title": "Размер",
+     "kind": "slider",
+     "default": 14,
+     "min": 8,
+     "max": 28,
+     "step": 1
+    },
+    {
+     "key": "fall",
+     "title": "Время падения, сек",
+     "kind": "slider",
+     "default": 9,
+     "min": 4,
+     "max": 20,
+     "step": 1
+    },
+    {
+     "key": "wind",
+     "title": "Ветер",
+     "kind": "slider",
+     "default": 20,
+     "min": -100,
+     "max": 100,
+     "step": 1
+    }
+   ],
+   "script": "// Mtech Snow: снег на экране блокировки и домашнем экране\nconst TAG = 26123100;\nlet enabled = false;\nlet layers = []; // {host, box}\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nfunction makeFlake(box, w, h, cfg) {\n  const size = cfg.size * (0.5 + Math.random());\n  const flake = cls('UILabel').alloc().initWithFrame_([0, -40, size * 1.4, size * 1.4]);\n  flake.setText_(Math.random() < 0.5 ? '❄︎' : '•');\n  flake.setFont_(cls('UIFont').systemFontOfSize_(size));\n  flake.setTextColor_(cls('UIColor').whiteColor());\n  flake.setTextAlignment_(1);\n  flake.setAlpha_(0.4 + Math.random() * 0.6);\n  box.addSubview_(flake);\n\n  const x = Math.random() * w;\n  const time = cfg.fall * (0.7 + Math.random() * 0.6);\n  const sway = 8 + Math.random() * 20;\n  const phase = Math.random() * time; // чтобы снег сразу был по всему экрану\n\n  function animate(path, values) {\n    const a = cls('CAKeyframeAnimation').animationWithKeyPath_(path);\n    a.setValues_(values);\n    a.setDuration_(time);\n    a.setRepeatCount_(100000);\n    a.setTimeOffset_(phase);\n    a.setRemovedOnCompletion_(false);\n    flake.layer().addAnimation_forKey_(a, 'snow.' + path);\n  }\n  animate('position.y', [-30, h + 30]);\n  animate('position.x', [0, 1, 2, 3, 4].map(i =>\n    x + cfg.wind * i / 4 + (i % 2 ? sway : 0)));\n}\n\nfunction build(host) {\n  const [, , w, h] = host.bounds();\n  if (w < 100 || h < 100) return;\n  const cfg = {\n    count: Math.round(num('count', 35, 20, 120)),\n    size: num('size', 14, 8, 28),\n    fall: num('fall', 9, 4, 20),\n    wind: num('wind', 20, -100, 100),\n  };\n  const box = cls('UIView').alloc().initWithFrame_([0, 0, w, h]);\n  box.setTag_(TAG);\n  box.setUserInteractionEnabled_(false); // касания проходят сквозь снег\n  box.setClipsToBounds_(true);\n  for (let i = 0; i < cfg.count; i++) makeFlake(box, w, h, cfg);\n  if (isHome(host)) host.insertSubview_atIndex_(box, 0);\n  else host.addSubview_(box);\n  layers.push({ host, box });\n}\n\nfunction scan() {\n  if (!enabled) return;\n  try {\n    const hosts = Array.from(views('CSCoverSheetView'));\n    if (pref('home') ?? true) hosts.push(...views('SBHomeScreenView'));\n    for (const host of hosts) {\n      const old = host.viewWithTag_(TAG);\n      if (old) {\n        if (layers.some(l => l.host.isEqual_(host))) {\n          if (isHome(host)) host.sendSubviewToBack_(old); // за значками\n          else host.bringSubviewToFront_(old);\n          continue;\n        }\n        old.removeFromSuperview(); // остался от прошлого запуска\n      }\n      layers = layers.filter(l => !l.host.isEqual_(host));\n      build(host);\n    }\n  } catch (e) { log('Snow: ' + e); }\n}\n\nfunction isHome(v) { return views('SBHomeScreenView').some(h => h.isEqual_(v)); }\n\nfunction clear() {\n  for (const l of layers) {\n    try { l.box.removeFromSuperview(); } catch (e) { log('Snow: ' + e); }\n  }\n  layers = [];\n}\n\nfunction rebuild() { clear(); scan(); }\n\nfunction toggle(on) {\n  enabled = on;\n  rebuild();\n  if (!on) return;\n  log('Snow 1.5.0: on, layers=' + layers.length);\n}\n\nonPrefs(rebuild);\nonSwitch(toggle);\ntoggle(true);\nevery(2, scan);\n"
+  },
+  {
+   "id": "com.mtech.status",
+   "name": "Mtech Status",
+   "version": "2.0.0",
+   "author": "Mtech",
+   "section": "Status Bar",
+   "description": "Лёгкая версия: только скрывает элементы статус-бара.",
+   "prefs": [
+    {
+     "key": "time",
+     "title": "Время",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "cell",
+     "title": "Палочки сети",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "net",
+     "title": "Надпись LTE/5G",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "carrier",
+     "title": "Название оператора",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "wifi",
+     "title": "Wi-Fi",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "battery",
+     "title": "Батарея",
+     "kind": "switch",
+     "default": true
+    }
+   ],
+   "script": "// Mtech Status Lite: только скрывает элементы статус-бара.\n// Срабатывает при появлении значка. Пункт управления не трогается.\nlet enabled = false;\nconst KEY = 'mtech.hide';\nconst on = key => Boolean(pref(key) ?? true);\n\nconst TARGETS = [\n  ['STUIStatusBarStringView', null],\n  ['STUIStatusBarCellularSignalView', 'cell'],\n  ['STUIStatusBarDualCellularSignalView', 'cell'],\n  ['STUIStatusBarWifiSignalView', 'wifi'],\n  ['_UIBatteryView', 'battery'],\n];\n\nfunction textKind(view) {\n  const text = String(view.text() ?? '');\n  if (/^\\d{1,2}[:.]\\d{2}/.test(text)) return 'time';\n  if (/^(LTE\\+?|5G[+A-Z]*|4G\\+?|3G|E|G)$/i.test(text)) return 'net';\n  return text ? 'carrier' : null;\n}\n\nfunction inControlCenter(view) {\n  for (let v = view, i = 0; v && i < 12; i++, v = v.superview()) {\n    if (/CCUI|ControlCenter/i.test(String(v.description()).split(':')[0])) return true;\n  }\n  return false;\n}\n\n// прозрачность держит сама система анимаций: ничего не надо обновлять\nfunction apply(view, key) {\n  const kind = key || textKind(view);\n  const hide = enabled && Boolean(kind) && !on(kind) && !inControlCenter(view);\n  const layer = view.layer();\n  if (!hide) {\n    layer.removeAnimationForKey_(KEY);\n    return;\n  }\n  const a = cls('CAKeyframeAnimation').animationWithKeyPath_('opacity');\n  a.setValues_([0, 0]);\n  a.setDuration_(1);\n  a.setFillMode_('forwards');\n  a.setRemovedOnCompletion_(false);\n  layer.addAnimation_forKey_(a, KEY);\n}\n\nfor (const [name, key] of TARGETS) {\n  hook(name, 'didMoveToWindow', (view, orig) => {\n    orig();\n    // если прятать нечего, не делаем ни одного лишнего вызова\n    if (!enabled || (key && on(key))) return;\n    try { if (view.window()) apply(view, key); } catch (e) { log('Status: ' + e); }\n  });\n}\n\n// один проход: только при включении и смене настроек\nfunction refresh() {\n  for (const [name, key] of TARGETS) {\n    try {\n      for (const view of Array.from(views(name))) apply(view, key);\n    } catch (e) { log('Status ' + name + ': ' + e); }\n  }\n}\n\nfunction toggle(state) {\n  enabled = state;\n  refresh();\n  log('Status Lite 2.0.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(refresh);\nonSwitch(toggle);\ntoggle(true);\n"
+  },
+  {
+   "id": "com.mtech.garland",
+   "name": "Mtech Garland",
+   "version": "1.2.0",
+   "author": "Mtech",
+   "section": "Lock Screen",
+   "description": "Новогодняя гирлянда на экране блокировки.",
+   "prefs": [
+    {
+     "key": "fir",
+     "title": "Еловая ветка",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "bulbs",
+     "title": "Огоньков",
+     "kind": "slider",
+     "default": 16,
+     "min": 9,
+     "max": 30,
+     "step": 1
+    },
+    {
+     "key": "size",
+     "title": "Размер",
+     "kind": "slider",
+     "default": 12,
+     "min": 8,
+     "max": 18,
+     "step": 1
+    },
+    {
+     "key": "speed",
+     "title": "Период мигания, сек",
+     "kind": "slider",
+     "default": 2,
+     "min": 1,
+     "max": 6,
+     "step": 1
+    },
+    {
+     "key": "top",
+     "title": "Отступ сверху",
+     "kind": "slider",
+     "default": 48,
+     "min": 0,
+     "max": 200,
+     "step": 1
+    }
+   ],
+   "script": "// Mtech Garland: новогодняя гирлянда. Строится один раз, мигает средствами iOS.\nconst TAG = 26123101;\nlet enabled = false;\nconst COLORS = [[1, 0.23, 0.19], [1, 0.8, 0], [0.2, 0.85, 0.35], [0.2, 0.6, 1], [1, 0.35, 0.8]];\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst rgb = (r, g, b, a) => cls('UIColor').colorWithRed_green_blue_alpha_(r, g, b, a);\n\nfunction oval(parent, x, y, w, h, color, radius) {\n  const v = cls('UIView').alloc().initWithFrame_([x - w / 2, y - h / 2, w, h]);\n  v.setBackgroundColor_(color);\n  v.layer().setCornerRadius_(radius ?? Math.min(w, h) / 2);\n  parent.addSubview_(v);\n  return v;\n}\n\nfunction blink(view, from, to, index, time) {\n  const a = cls('CAKeyframeAnimation').animationWithKeyPath_('opacity');\n  a.setValues_([from, to, from]);\n  a.setDuration_(time);\n  a.setTimeOffset_((index % 3) * time / 3); // огоньки бегут по очереди\n  a.setRepeatCount_(100000);\n  a.setRemovedOnCompletion_(false);\n  view.layer().addAnimation_forKey_(a, 'garland');\n}\n\n// пучок хвои из текстовой звёздочки\nfunction tuft(parent, x, y, size, color) {\n  const l = cls('UILabel').alloc().initWithFrame_([x - size / 2, y - size / 2, size, size]);\n  l.setText_('✺︎');\n  l.setFont_(cls('UIFont').systemFontOfSize_(size * 0.95));\n  l.setTextAlignment_(1);\n  l.setTextColor_(color);\n  parent.addSubview_(l);\n}\n\nfunction makeFir(wire, width, sag) {\n  const deep = rgb(0.03, 0.2, 0.1, 1), mid = rgb(0.08, 0.34, 0.17, 1), tip = rgb(0.22, 0.5, 0.27, 0.9);\n  for (let x = 0, i = 0; x <= width + 4; x += 7, i++) {\n    const y = sag(x), side = i % 2 ? 1 : -1;\n    tuft(wire, x, y + side * 2.5, 19 + Math.random() * 4, deep);\n    tuft(wire, x + 3, y - side * 2, 14 + Math.random() * 4, mid);\n    if (i % 2) tuft(wire, x + 1, y - 3, 9, tip);\n    if (i % 3 === 0) oval(wire, x + 2, y - 5, 2, 2, rgb(1, 1, 1, 0.85)); // иней\n    if (i % 7 === 3) {\n      const red = rgb(0.85, 0.08, 0.1, 1);\n      oval(wire, x - 2, y + 3, 5, 5, red);\n      oval(wire, x + 2.5, y + 4, 5, 5, red);\n      oval(wire, x - 3, y + 2, 1.5, 1.5, rgb(1, 0.8, 0.8, 1));\n    }\n  }\n}\n\nfunction makeBulb(box, x, top, size, color, index, time) {\n  const [r, g, b] = color;\n  const w = size * 3, mid = size * 1.5;\n  const bulb = cls('UIView').alloc().initWithFrame_([x - mid, top - 2, w, w]);\n  const cy = size * 1.35; // центр стекла\n\n  // мягкое свечение из трёх слоёв\n  const glow = cls('UIView').alloc().initWithFrame_([0, 0, w, w]);\n  for (const [k, a] of [[2.8, 0.08], [2.1, 0.13], [1.5, 0.2]]) {\n    oval(glow, mid, cy, size * k, size * k, rgb(r, g, b, a));\n  }\n  bulb.addSubview_(glow);\n\n  // стекло: тело, светлая сердцевина и блик\n  const glass = cls('UIView').alloc().initWithFrame_([0, 0, w, w]);\n  oval(glass, mid, cy, size * 0.82, size * 1.3, rgb(r, g, b, 1));\n  oval(glass, mid, cy + size * 0.55, size * 0.4, size * 0.55, rgb(r, g, b, 1));\n  oval(glass, mid, cy + size * 0.1, size * 0.46, size * 0.8,\n    rgb(r * 0.4 + 0.6, g * 0.4 + 0.6, b * 0.4 + 0.6, 0.75));\n  oval(glass, mid - size * 0.18, cy - size * 0.27, size * 0.17, size * 0.34, rgb(1, 1, 1, 0.95));\n  bulb.addSubview_(glass);\n\n  // цоколь с насечкой\n  const cap = size * 0.58;\n  oval(bulb, mid, size * 0.55, cap, size * 0.48, rgb(0.16, 0.2, 0.18, 1), 2);\n  oval(bulb, mid, size * 0.55, cap, 1, rgb(0.55, 0.6, 0.56, 1), 0);\n\n  box.addSubview_(bulb);\n  blink(glow, 1, 0.08, index, time);\n  blink(glass, 1, 0.5, index, time);\n}\n\nfunction build(width) {\n  const count = Math.round(num('bulbs', 16, 9, 30));\n  const size = num('size', 12, 8, 18);\n  const time = num('speed', 2, 1, 6);\n  const box = cls('UIView').alloc().initWithFrame_([0, num('top', 48, 0, 200), width, 80]);\n  box.setTag_(TAG);\n  box.setUserInteractionEnabled_(false);\n  // провод провисает тремя волнами\n  const sag = x => 4 + 18 * Math.abs(Math.sin(Math.PI * 3 * x / width));\n\n  // витой провод из двух жил, один раз отрисованный в картинку\n  const wire = cls('UIView').alloc().initWithFrame_([0, 0, width, 45]);\n  if (Boolean(pref('fir') ?? true)) makeFir(wire, width, sag);\n  else {\n    const dark = rgb(0.07, 0.24, 0.12, 1), light = rgb(0.2, 0.48, 0.24, 1);\n    for (let x = 0; x <= width; x += 4) {\n      const twist = 1.4 * Math.sin(x / 5);\n      oval(wire, x, sag(x) + twist, 5, 2.4, dark);\n      oval(wire, x, sag(x) - twist, 5, 1.8, light);\n    }\n  }\n  wire.layer().setRasterizationScale_(3);\n  wire.layer().setShouldRasterize_(true);\n  box.addSubview_(wire);\n\n  for (let i = 0; i < count; i++) {\n    const x = (i + 0.5) * width / count;\n    makeBulb(box, x, sag(x), size, COLORS[i % COLORS.length], i, time);\n  }\n  return box;\n}\n\n// rebuild=false только добавляет гирлянду туда, где её нет\nfunction apply(rebuild) {\n  try {\n    for (const host of Array.from(views('CSCoverSheetView'))) {\n      const old = host.viewWithTag_(TAG);\n      if (old && (rebuild || !enabled)) old.removeFromSuperview();\n      else if (old) continue;\n      if (enabled) host.addSubview_(build(host.bounds()[2]));\n    }\n  } catch (e) { log('Garland: ' + e); }\n}\n\n// убираем то, что прошлая версия повесила на домашний экран\nfunction cleanHome() {\n  try {\n    for (const host of Array.from(views('SBHomeScreenView'))) {\n      const old = host.viewWithTag_(TAG);\n      if (old) old.removeFromSuperview();\n    }\n  } catch (e) { log('Garland: ' + e); }\n}\n\nfunction toggle(state) {\n  enabled = state;\n  cleanHome();\n  apply(true);\n  log('Garland 1.2.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(() => apply(true));\nonSwitch(toggle);\ntoggle(true);\nevery(5, () => { if (enabled) apply(false); });\n"
+  },
+  {
+   "id": "com.mtech.homebar",
+   "name": "Mtech HomeBar",
+   "version": "1.6.0",
+   "author": "Mtech",
+   "section": "System",
+   "description": "Смена цвета, прозрачности и скрытие нижней полоски (Home Indicator). Без таймера и нагрузки.",
+   "prefs": [
+    {
+     "key": "color",
+     "title": "Цвет (0-бел, 1-крас, 2-оранж, 3-зол, 4-мята, 5-лёд, 6-син, 7-фиол, 8-роз)",
+     "kind": "slider",
+     "default": 5,
+     "min": 0,
+     "max": 8,
+     "step": 1
+    },
+    {
+     "key": "alpha",
+     "title": "Непрозрачность, %",
+     "kind": "slider",
+     "default": 100,
+     "min": 10,
+     "max": 100,
+     "step": 5
+    },
+    {
+     "key": "pulse",
+     "title": "Мягкое дыхание полоски",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "hide",
+     "title": "Полностью скрыть полоску",
+     "kind": "switch",
+     "default": false
+    }
+   ],
+   "script": "// Mtech HomeBar 1.6.0: смена цвета, прозрачности и скрытие нижней полоски (Home Indicator).\n// Без таймера и нагрузки: срабатывает только при появлении/перерисовке полоски и смене настроек.\nconst TAG = 26123104;\nconst KEY_HIDE = 'mtech.homebar.hide';\nconst KEY_PULSE = 'mtech.homebar.pulse';\nlet enabled = false;\n\nconst COLORS = [\n  [1, 1, 1],          // 0: белый\n  [1, 0.25, 0.25],    // 1: красный\n  [1, 0.58, 0.15],    // 2: оранжевый\n  [1, 0.84, 0.22],    // 3: золотой\n  [0.25, 0.9, 0.52],  // 4: мята / зелёный\n  [0.35, 0.82, 1],    // 5: лёд / голубой\n  [0.25, 0.5, 1],     // 6: синий\n  [0.68, 0.4, 1],     // 7: фиолетовый\n  [1, 0.42, 0.78],    // 8: розовый\n];\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\nconst rgb = (r, g, b, a) => cls('UIColor').colorWithRed_green_blue_alpha_(r, g, b, a);\nconst className = v => String(v.description()).split(':')[0].replace('<', '');\n\nfunction holdOpacity(layer, value, key) {\n  const a = cls('CAKeyframeAnimation').animationWithKeyPath_('opacity');\n  a.setValues_([value, value]);\n  a.setDuration_(1);\n  a.setFillMode_('forwards');\n  a.setRemovedOnCompletion_(false);\n  layer.addAnimation_forKey_(a, key);\n}\n\nfunction pulseOpacity(layer, maxAlpha) {\n  const a = cls('CAKeyframeAnimation').animationWithKeyPath_('opacity');\n  a.setValues_([maxAlpha, Math.max(0.15, maxAlpha * 0.28), maxAlpha]);\n  a.setDuration_(2.6);\n  a.setRepeatCount_(100000);\n  a.setRemovedOnCompletion_(false);\n  layer.addAnimation_forKey_(a, KEY_PULSE);\n}\n\nfunction isPillView(v) {\n  if (!v) return false;\n  return /PillView/i.test(className(v));\n}\n\nfunction findPillsIn(root, depth, out) {\n  if (!root || depth > 4) return;\n  let subs;\n  try { subs = Array.from(root.subviews()); } catch (e) { return; }\n  for (const sub of subs) {\n    try { if (sub.tag() === TAG) continue; } catch (e) {}\n    if (isPillView(sub)) out.push(sub);\n    else findPillsIn(sub, depth + 1, out);\n  }\n}\n\nfunction applyPill(pill) {\n  if (!pill) return;\n  try {\n    const host = pill.superview() || pill;\n    const old = host.viewWithTag_(TAG);\n    if (old) old.removeFromSuperview();\n\n    const pLayer = pill.layer();\n    if (!enabled) {\n      pLayer.removeAnimationForKey_(KEY_HIDE);\n      return;\n    }\n\n    holdOpacity(pLayer, 0, KEY_HIDE);\n    if (on('hide', false)) return;\n\n    const [x, y, w, h] = pill.convertRect_toView_(pill.bounds(), host);\n    if (w < 20 || h < 1) return;\n\n    const cIdx = Math.round(num('color', 5, 0, COLORS.length - 1));\n    const [r, g, b] = COLORS[cIdx];\n    const alpha = num('alpha', 100, 10, 100) / 100;\n\n    const bar = cls('UIView').alloc().initWithFrame_([x, y, w, h]);\n    bar.setTag_(TAG);\n    bar.setUserInteractionEnabled_(false);\n    bar.setBackgroundColor_(rgb(r, g, b, alpha));\n    bar.layer().setCornerRadius_(h / 2);\n    host.addSubview_(bar);\n\n    if (on('pulse', false)) {\n      pulseOpacity(bar.layer(), 1);\n    }\n  } catch (e) {\n    log('HomeBar: ' + e);\n  }\n}\n\nfunction applyGrabber(grabber) {\n  const pills = [];\n  findPillsIn(grabber, 0, pills);\n  for (const p of pills) applyPill(p);\n  return pills.length;\n}\n\nconst PILL_CLASSES = ['MTLumaDodgePillView', 'MTStaticColorPillView'];\nconst GRABBER_CLASSES = ['SBHomeGrabberView', '_UIHomeAffordanceView', 'UIHomeAffordanceView'];\n\nfunction refresh(debug) {\n  let count = 0;\n  const seenPills = [];\n  const addUnique = p => {\n    if (!p || seenPills.some(x => x.isEqual_(p))) return;\n    seenPills.push(p);\n    applyPill(p);\n    count++;\n  };\n  for (const name of PILL_CLASSES) {\n    try {\n      for (const p of Array.from(views(name))) addUnique(p);\n    } catch (e) {}\n  }\n  if (!count) {\n    for (const name of GRABBER_CLASSES) {\n      try {\n        for (const g of Array.from(views(name))) count += applyGrabber(g);\n      } catch (e) {}\n    }\n  }\n  if (debug) {\n    log('HomeBar 1.6.0: pills=' + count);\n  }\n}\n\n// Убираем возможные остатки от версии 1.5.0\nfunction cleanupOldStatic() {\n  for (const name of ['CSCoverSheetView', 'SBHomeScreenView']) {\n    try {\n      for (const h of Array.from(views(name))) {\n        const old = h.viewWithTag_(26123105);\n        if (old) old.removeFromSuperview();\n      }\n    } catch (e) {}\n  }\n}\n\nfor (const name of PILL_CLASSES) {\n  for (const sel of ['didMoveToWindow', 'layoutSubviews']) {\n    hook(name, sel, (view, orig) => {\n      orig();\n      if (!enabled) return;\n      try { if (view.window()) applyPill(view); } catch (e) {}\n    });\n  }\n}\n\nfor (const name of GRABBER_CLASSES) {\n  hook(name, 'layoutSubviews', (view, orig) => {\n    orig();\n    if (!enabled) return;\n    try { if (view.window()) applyGrabber(view); } catch (e) {}\n  });\n}\n\nfunction toggle(state) {\n  enabled = state;\n  cleanupOldStatic();\n  refresh(state);\n  log('HomeBar 1.6.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(() => refresh(true));\nonSwitch(toggle);\ntoggle(true);\n"
+  },
+  {
+   "id": "com.mtech.greenline",
+   "name": "Mtech GreenLine",
+   "version": "1.1.0",
+   "author": "Mtech",
+   "section": "Пранки",
+   "description": "Показывает зелёную (или цветную) OLED-полосу в случайном месте экрана — поверх приложений, рабочего стола и блокировки.",
+   "prefs": [
+    {
+     "key": "overApps",
+     "title": "Поверх всех приложений",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "orient",
+     "title": "Направление",
+     "kind": "choice",
+     "default": "Вертикальная",
+     "options": [
+      "Вертикальная",
+      "Горизонтальная"
+     ]
+    },
+    {
+     "key": "thickness",
+     "title": "Толщина",
+     "kind": "slider",
+     "default": 1.5,
+     "min": 0.5,
+     "max": 16,
+     "step": 0.5
+    },
+    {
+     "key": "color",
+     "title": "Цвет (0-зел, 1-роз, 2-бел, 3-фиол, 4-гол)",
+     "kind": "slider",
+     "default": 0,
+     "min": 0,
+     "max": 4,
+     "step": 1
+    },
+    {
+     "key": "glow",
+     "title": "Лёгкое свечение",
+     "kind": "switch",
+     "default": true
+    }
+   ],
+   "script": "// Mtech GreenLine 1.1.0: пранк с тонкой (или толстой) \"битой\" OLED-полосой в случайном месте.\n// Работает поверх всех приложений, рабочего стола и экрана блокировки через SBFTouchPassThroughWindow.\nconst TAG = 26123105;\nlet enabled = false;\nlet ratio = null; // 0..1 — одна позиция до выключения/смены настроек\nlet overlayWin = null;\nlet overlayLine = null;\n\nconst COLORS = [\n  [0.2, 1.0, 0.25],   // 0: OLED зелёный\n  [1.0, 0.15, 0.65],  // 1: розовый / маджента\n  [1.0, 1.0, 1.0],    // 2: белый\n  [0.7, 0.25, 1.0],   // 3: фиолетовый\n  [0.2, 0.85, 1.0],   // 4: голубой\n];\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\nconst rgb = (r, g, b, a) => cls('UIColor').colorWithRed_green_blue_alpha_(r, g, b, a);\n\nfunction pickRatio() {\n  return 0.08 + Math.random() * 0.84;\n}\n\nfunction buildLine(w, h) {\n  if (w < 10 || h < 10) return null;\n  if (ratio === null) ratio = pickRatio();\n\n  const thick = num('thickness', 1.5, 0.5, 16);\n  const glow = on('glow', true);\n  const horiz = String(pref('orient') ?? 'Вертикальная') === 'Горизонтальная';\n  const cIdx = Math.round(num('color', 0, 0, COLORS.length - 1));\n  const [r, g, bCol] = COLORS[cIdx];\n\n  const box = cls('UIView').alloc().initWithFrame_([0, 0, w, h]);\n  box.setTag_(TAG);\n  box.setUserInteractionEnabled_(false);\n  box.setClipsToBounds_(false);\n\n  const haloSize = Math.min(thick * 3 + 2, thick + 16);\n  const haloOffset = (haloSize - thick) / 2;\n\n  if (horiz) {\n    const y = Math.round(ratio * h);\n    if (glow) {\n      const h1 = cls('UIView').alloc().initWithFrame_([0, y - haloOffset, w, haloSize]);\n      h1.setBackgroundColor_(rgb(r, g, bCol, 0.24));\n      box.addSubview_(h1);\n    }\n    const core = cls('UIView').alloc().initWithFrame_([0, y, w, thick]);\n    core.setBackgroundColor_(rgb(r, g, bCol, 1));\n    box.addSubview_(core);\n  } else {\n    const x = Math.round(ratio * w);\n    if (glow) {\n      const h1 = cls('UIView').alloc().initWithFrame_([x - haloOffset, 0, haloSize, h]);\n      h1.setBackgroundColor_(rgb(r, g, bCol, 0.24));\n      box.addSubview_(h1);\n    }\n    const core = cls('UIView').alloc().initWithFrame_([x, 0, thick, h]);\n    core.setBackgroundColor_(rgb(r, g, bCol, 1));\n    box.addSubview_(core);\n  }\n\n  return box;\n}\n\nfunction clearViews() {\n  try {\n    const all = [\n      ...Array.from(views('CSCoverSheetView')),\n      ...Array.from(views('SBHomeScreenView')),\n    ];\n    for (const host of all) {\n      const old = host.viewWithTag_(TAG);\n      if (old) old.removeFromSuperview();\n    }\n  } catch (e) { log('GreenLine clearViews: ' + e); }\n}\n\nfunction clearWindow() {\n  try {\n    if (overlayLine) {\n      overlayLine.removeFromSuperview();\n      overlayLine = null;\n    }\n    if (overlayWin) {\n      overlayWin.setHidden_(true);\n    }\n  } catch (e) { log('GreenLine clearWindow: ' + e); }\n}\n\nfunction ensureWindow() {\n  if (overlayWin) return overlayWin;\n  const app = cls('UIApplication').sharedApplication();\n  const mgr = app.windowSceneManager();\n  const scene = mgr ? mgr.embeddedDisplayWindowScene() : null;\n  if (!scene) return null;\n  const b = scene.screen().bounds();\n  const w = Math.min(b[2], b[3]);\n  const h = Math.max(b[2], b[3]);\n  const win = cls('SBFTouchPassThroughWindow').alloc().call('initWithWindowScene:role:debugName:', scene, null, 'MtechGreenLine');\n  win.call('setFrame:', [0, 0, w, h]);\n  win.call('setWindowLevel:', 1999);\n  win.setBackgroundColor_(cls('UIColor').clearColor());\n  win.setUserInteractionEnabled_(false);\n  win.setHidden_(true);\n  overlayWin = win;\n  return win;\n}\n\nfunction applyWindow() {\n  clearViews();\n  const win = ensureWindow();\n  if (!win) {\n    log('GreenLine: window scene unavailable, fallback to views');\n    applyViews(true);\n    return;\n  }\n  if (overlayLine) {\n    overlayLine.removeFromSuperview();\n    overlayLine = null;\n  }\n  const b = win.bounds();\n  const line = buildLine(b[2], b[3]);\n  if (line) {\n    win.addSubview_(line);\n    overlayLine = line;\n    win.setHidden_(false);\n  }\n}\n\nfunction applyViews(rebuild) {\n  clearWindow();\n  try {\n    const hosts = [\n      ...Array.from(views('CSCoverSheetView')),\n      ...Array.from(views('SBHomeScreenView')),\n    ];\n    for (const host of hosts) {\n      const old = host.viewWithTag_(TAG);\n      if (old && !rebuild) {\n        host.bringSubviewToFront_(old);\n        continue;\n      }\n      if (old) old.removeFromSuperview();\n      const b = host.bounds();\n      const line = buildLine(b[2], b[3]);\n      if (line) host.addSubview_(line);\n    }\n  } catch (e) { log('GreenLine applyViews: ' + e); }\n}\n\nfunction apply(rebuild) {\n  if (!enabled) {\n    clearWindow();\n    clearViews();\n    return;\n  }\n  try {\n    if (on('overApps', true)) applyWindow();\n    else applyViews(rebuild);\n  } catch (e) {\n    log('GreenLine: ' + e);\n    try { applyViews(true); } catch (_) {}\n  }\n}\n\nfunction toggle(state) {\n  enabled = state;\n  if (state) ratio = pickRatio();\n  apply(true);\n  log('GreenLine 1.1.0: ' + (state ? 'on @ ' + Math.round((ratio ?? 0) * 100) + '%' : 'off'));\n}\n\nonPrefs(() => { ratio = pickRatio(); apply(true); });\nonSwitch(toggle);\ntoggle(true);\n"
+  },
+  {
+   "id": "com.mtech.silentbell",
+   "name": "Mtech SilentBell",
+   "version": "1.1.0",
+   "author": "Mtech",
+   "section": "Статус-бар",
+   "description": "Перечёркнутый колокольчик возле времени в беззвучном режиме (как на iPhone 15 Pro+). По умолчанию работает поверх всех приложений без моргания.",
+   "prefs": [
+    {
+     "key": "mode",
+     "title": "Режим отображения",
+     "kind": "choice",
+     "default": "Поверх приложений",
+     "options": [
+      "Поверх приложений",
+      "Возле времени"
+     ]
+    },
+    {
+     "key": "color",
+     "title": "Цвет значка",
+     "kind": "choice",
+     "default": "Авто",
+     "options": [
+      "Авто",
+      "Белый",
+      "Чёрный",
+      "Красный",
+      "Оранжевый"
+     ]
+    },
+    {
+     "key": "size",
+     "title": "Размер",
+     "kind": "slider",
+     "default": 14,
+     "min": 10,
+     "max": 22,
+     "step": 1
+    },
+    {
+     "key": "posX",
+     "title": "Позиция X (Поверх приложений)",
+     "kind": "slider",
+     "default": 74,
+     "min": 10,
+     "max": 220,
+     "step": 1
+    },
+    {
+     "key": "posY",
+     "title": "Позиция Y (Поверх приложений)",
+     "kind": "slider",
+     "default": 18,
+     "min": 0,
+     "max": 80,
+     "step": 1
+    },
+    {
+     "key": "gap",
+     "title": "Отступ от времени (Возле времени)",
+     "kind": "slider",
+     "default": 4,
+     "min": 0,
+     "max": 20,
+     "step": 1
+    },
+    {
+     "key": "offY",
+     "title": "Сдвиг по вертикали (Возле времени)",
+     "kind": "slider",
+     "default": 0,
+     "min": -10,
+     "max": 10,
+     "step": 1
+    },
+    {
+     "key": "always",
+     "title": "Всегда показывать (для настройки позиции)",
+     "kind": "switch",
+     "default": false
+    }
+   ],
+   "script": "// Mtech SilentBell 1.1.0: значок перечёркнутого колокольчика возле времени в беззвучном режиме\n// Без моргания при открытии приложений: постоянное окно SBFTouchPassThroughWindow (уровень 2050).\nconst TAG = 26123106;\nlet enabled = false;\nlet lastMuted = false;\nlet lastShown = null;\nlet overlayWin = null;\nlet overlayIcon = null;\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\nconst isOverlayMode = () => String(pref('mode') ?? 'Поверх приложений') === 'Поверх приложений';\n\nfunction isMuted() {\n  try {\n    const sb = cls('SpringBoard').sharedApplication();\n    const ringer = sb ? sb.ringerControl() : null;\n    if (!ringer) return lastMuted;\n    const raw = ringer.call('valueForKey:', '_ringerMuted');\n    if (raw === null || raw === undefined) return lastMuted;\n    return Boolean(Number(raw));\n  } catch (e) {\n    return lastMuted; // при кратковременной ошибке не прячем значок\n  }\n}\n\nfunction shouldShow(mutedVal) {\n  if (!enabled) return false;\n  if (on('always', false)) return true;\n  return mutedVal;\n}\n\nfunction inControlCenter(view) {\n  try {\n    for (let v = view, i = 0; v && i < 12; i++, v = v.superview()) {\n      if (/CCUI|ControlCenter/i.test(String(v.description()).split(':')[0])) return true;\n    }\n  } catch (_) {}\n  return false;\n}\n\nfunction isTimeView(view) {\n  try {\n    const text = String(view.text() ?? '');\n    return /^\\d{1,2}[:.]\\d{2}/.test(text);\n  } catch (_) { return false; }\n}\n\nfunction makeBellImage() {\n  try {\n    const img = cls('UIImage').systemImageNamed_('bell.slash.fill');\n    if (img) return img.imageWithRenderingMode_(2); // UIImageRenderingModeAlwaysTemplate\n  } catch (e) { log('SilentBell img: ' + e); }\n  return null;\n}\n\nfunction pickFixedColor() {\n  const c = String(pref('color') ?? 'Авто');\n  if (c === 'Белый') return cls('UIColor').whiteColor();\n  if (c === 'Чёрный') return cls('UIColor').blackColor();\n  if (c === 'Красный') return cls('UIColor').colorWithRed_green_blue_alpha_(1, 0.23, 0.19, 1);\n  if (c === 'Оранжевый') return cls('UIColor').colorWithRed_green_blue_alpha_(1, 0.58, 0, 1);\n  return null;\n}\n\nfunction createBellView(size, tintColor) {\n  const img = makeBellImage();\n  if (img) {\n    const iv = cls('UIImageView').alloc().initWithFrame_([0, 0, size, size]);\n    iv.setTag_(TAG);\n    iv.setImage_(img);\n    iv.setContentMode_(1);\n    iv.setTintColor_(tintColor);\n    iv.setUserInteractionEnabled_(false);\n    return iv;\n  }\n  const l = cls('UILabel').alloc().initWithFrame_([0, 0, size, size]);\n  l.setTag_(TAG);\n  l.setText_('🔕');\n  l.setFont_(cls('UIFont').systemFontOfSize_(size * 0.85));\n  l.setTextAlignment_(1);\n  l.setUserInteractionEnabled_(false);\n  return l;\n}\n\nfunction clearStatusIcons() {\n  try {\n    for (const v of Array.from(views('STUIStatusBarStringView'))) {\n      const sup = v.superview();\n      if (!sup) continue;\n      const old = sup.viewWithTag_(TAG);\n      if (old) old.removeFromSuperview();\n    }\n  } catch (e) { log('SilentBell clearStatus: ' + e); }\n}\n\nfunction hideWindow() {\n  try {\n    if (overlayWin) overlayWin.setHidden_(true);\n  } catch (e) { log('SilentBell hideWin: ' + e); }\n}\n\nfunction ensureWindow() {\n  if (overlayWin) return overlayWin;\n  const app = cls('UIApplication').sharedApplication();\n  const mgr = app.windowSceneManager();\n  const scene = mgr ? mgr.embeddedDisplayWindowScene() : null;\n  if (!scene) return null;\n  const b = scene.screen().bounds();\n  const w = Math.min(b[2], b[3]);\n  const h = Math.max(b[2], b[3]);\n  const win = cls('SBFTouchPassThroughWindow').alloc().call('initWithWindowScene:role:debugName:', scene, null, 'MtechSilentBell');\n  win.call('setFrame:', [0, 0, w, h]);\n  win.call('setWindowLevel:', 2050); // выше приложений, перехода запуска и статус-бара\n  win.setBackgroundColor_(cls('UIColor').clearColor());\n  win.setUserInteractionEnabled_(false);\n  win.setHidden_(true);\n  overlayWin = win;\n  return win;\n}\n\nfunction applyOverlay(show, rebuild) {\n  if (rebuild) clearStatusIcons();\n  const win = ensureWindow();\n  if (!win) {\n    applyStatusBar(show, rebuild);\n    return;\n  }\n  if (!show) {\n    if (lastShown !== false || rebuild) {\n      win.setHidden_(true);\n      lastShown = false;\n    }\n    return;\n  }\n  if (overlayIcon && rebuild) {\n    overlayIcon.removeFromSuperview();\n    overlayIcon = null;\n  }\n  if (!overlayIcon) {\n    const size = num('size', 14, 10, 22);\n    const x = num('posX', 74, 10, 220);\n    const y = num('posY', 18, 0, 80);\n    const tint = pickFixedColor() || cls('UIColor').whiteColor();\n    const bell = createBellView(size, tint);\n    bell.call('setFrame:', [x, y, size, size]);\n    win.addSubview_(bell);\n    overlayIcon = bell;\n  }\n  if (lastShown !== true || rebuild) {\n    win.setHidden_(false);\n    lastShown = true;\n  }\n}\n\nfunction applyStatusBar(show, rebuild) {\n  if (rebuild) hideWindow();\n  const size = num('size', 14, 10, 22);\n  const gap = num('gap', 4, 0, 20);\n  const offY = num('offY', 0, -10, 10);\n  const fixedColor = pickFixedColor();\n\n  try {\n    for (const view of Array.from(views('STUIStatusBarStringView'))) {\n      if (!isTimeView(view) || inControlCenter(view)) continue;\n      const sup = view.superview();\n      if (!sup) continue;\n\n      let bell = sup.viewWithTag_(TAG);\n      if (!show) {\n        if (bell && !bell.isHidden()) bell.setHidden_(true);\n        continue;\n      }\n\n      if (bell && !rebuild) {\n        if (bell.isHidden()) bell.setHidden_(false);\n        continue; // не трогаем фрейм/цвет каждую секунду, чтобы не моргало\n      }\n\n      if (bell) {\n        bell.removeFromSuperview();\n        bell = null;\n      }\n\n      const f = view.frame();\n      const x = f[0] + f[2] + gap;\n      const y = f[1] + (f[3] - size) / 2 + offY;\n      const tint = fixedColor || view.textColor() || cls('UIColor').whiteColor();\n\n      bell = createBellView(size, tint);\n      bell.call('setFrame:', [x, y, size, size]);\n      sup.addSubview_(bell);\n      bell.setHidden_(false);\n    }\n    lastShown = show;\n  } catch (e) { log('SilentBell statusBar: ' + e); }\n}\n\nfunction refresh(rebuild) {\n  const show = shouldShow(lastMuted);\n  if (isOverlayMode()) applyOverlay(show, rebuild);\n  else applyStatusBar(show, rebuild);\n}\n\nfunction tick() {\n  if (!enabled) return;\n  const m = isMuted();\n  if (m !== lastMuted) {\n    lastMuted = m;\n    refresh(false);\n    return;\n  }\n  // В режиме \"Возле времени\" только подхватываем новые бары без перерисовки существующих\n  if (!isOverlayMode()) applyStatusBar(shouldShow(lastMuted), false);\n}\n\nfunction toggle(state) {\n  enabled = state;\n  lastShown = null;\n  if (!state) {\n    clearStatusIcons();\n    hideWindow();\n    log('SilentBell 1.1.0: off');\n    return;\n  }\n  lastMuted = isMuted();\n  refresh(true);\n  log('SilentBell 1.1.0: on, muted=' + lastMuted + ', mode=' + (isOverlayMode() ? 'overlay' : 'statusbar'));\n}\n\nonPrefs(() => { lastShown = null; refresh(true); });\nonSwitch(toggle);\ntoggle(true);\nevery(1, tick);\n"
+  },
+  {
+   "id": "com.mtech.cc18",
+   "name": "Mtech CC18",
+   "version": "1.2.0",
+   "author": "Mtech",
+   "section": "Пункт управления",
+   "description": "Лёгкая стилизация Пункта управления под iOS 18 без таймеров и лагов. Сохраняет родную форму плиток и яркость слайдеров.",
+   "prefs": [
+    {
+     "key": "backdrop",
+     "title": "Затемнение фона шторки, %",
+     "kind": "slider",
+     "default": 28,
+     "min": 0,
+     "max": 80,
+     "step": 2
+    },
+    {
+     "key": "tileAlpha",
+     "title": "Плотность тонировки плиток, %",
+     "kind": "slider",
+     "default": 38,
+     "min": 0,
+     "max": 85,
+     "step": 2
+    },
+    {
+     "key": "noBorders",
+     "title": "Убирать рамки borderWidth",
+     "kind": "switch",
+     "default": true
+    }
+   ],
+   "script": "// Mtech CC18 1.2.0: чистая и лёгкая стилизация Пункта управления под iOS 18.\n// Без таймеров и лагов: работает только через didMoveToWindow, не ломает форму слайдеров и белые кнопки.\nconst TAG_BG = 26123110;\nconst TAG_TILE = 26123111;\nlet enabled = false;\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\n\nconst on = (key, def) => Boolean(pref(key) ?? def);\nconst rgb = (r, g, b, a) => cls('UIColor').colorWithRed_green_blue_alpha_(r, g, b, a);\nconst className = v => {\n  try { return String(v.description()).split(':')[0].replace('<', '').trim(); } catch (_) { return ''; }\n};\n\nfunction safeViews(name) {\n  try { return Array.from(views(name)); } catch (_) { return []; }\n}\n\nfunction getCCWindows() {\n  const res = [];\n  try {\n    const app = cls('UIApplication').sharedApplication();\n    const wins = app && app.windows ? Array.from(app.windows()) : [];\n    for (const w of wins) {\n      if (/ControlCenter|CCUI/i.test(className(w))) res.push(w);\n    }\n  } catch (_) {}\n  return res;\n}\n\nfunction clearBorder(view) {\n  try {\n    const l = view.layer();\n    if (!l) return;\n    if (Number(l.borderWidth()) > 0) l.setBorderWidth_(0);\n  } catch (_) {}\n}\n\nfunction applyBackdrop(win, rebuild) {\n  try {\n    const bgAlpha = num('backdrop', 28, 0, 80) / 100;\n    const old = win.viewWithTag_(TAG_BG);\n    if (!enabled || bgAlpha <= 0) {\n      if (old) old.removeFromSuperview();\n      return;\n    }\n    if (old && !rebuild) return;\n    if (old) old.removeFromSuperview();\n\n    const b = win.bounds();\n    const w = b[2] > 50 ? b[2] : 460;\n    const h = b[3] > 50 ? b[3] : 1000;\n    const bg = cls('UIView').alloc().initWithFrame_([0, 0, w, h]);\n    bg.setTag_(TAG_BG);\n    bg.setUserInteractionEnabled_(false);\n    bg.setBackgroundColor_(rgb(0.06, 0.06, 0.09, bgAlpha));\n    win.insertSubview_atIndex_(bg, 0);\n  } catch (_) {}\n}\n\nfunction styleContainer(container, rebuild) {\n  try {\n    const tileAlpha = num('tileAlpha', 38, 0, 85) / 100;\n    const old = container.viewWithTag_(TAG_TILE);\n    if (!enabled || tileAlpha <= 0) {\n      if (old) old.removeFromSuperview();\n      return;\n    }\n    if (on('noBorders', true)) clearBorder(container);\n    if (old && !rebuild) return;\n    if (old) old.removeFromSuperview();\n\n    const b = container.bounds();\n    if (b[2] < 30 || b[3] < 30) return;\n\n    // Повторяем родную форму плитки (круг для 1x1, скруглённый прямоугольник для остальных)\n    const isCircle = Math.abs(b[2] - b[3]) <= 4 && b[2] <= 90;\n    const nativeRad = (() => {\n      try {\n        const r = Number(container.layer().cornerRadius());\n        return r > 0 ? r : 0;\n      } catch (_) { return 0; }\n    })();\n    const rad = isCircle ? Math.min(b[2], b[3]) / 2 : (nativeRad > 0 ? nativeRad : Math.min(24, Math.min(b[2], b[3]) / 2));\n\n    // Ставим мягкое тёмное тонирование СТРОГО ПОД содержимое модуля (не перекрывает слайдеры и белые кнопки)\n    const backing = cls('UIView').alloc().initWithFrame_([0, 0, b[2], b[3]]);\n    backing.setTag_(TAG_TILE);\n    backing.setUserInteractionEnabled_(false);\n    backing.setBackgroundColor_(rgb(0.08, 0.09, 0.12, tileAlpha));\n    backing.layer().setCornerRadius_(rad);\n    backing.layer().setMasksToBounds_(true);\n    container.insertSubview_atIndex_(backing, 0);\n  } catch (_) {}\n}\n\nfunction clearAll() {\n  for (const w of getCCWindows()) {\n    try {\n      const old = w.viewWithTag_(TAG_BG);\n      if (old) old.removeFromSuperview();\n    } catch (_) {}\n  }\n  for (const c of safeViews('CCUIContentModuleContainerView')) {\n    try {\n      const old = c.viewWithTag_(TAG_TILE);\n      if (old) old.removeFromSuperview();\n    } catch (_) {}\n  }\n}\n\nfunction refresh(rebuild) {\n  if (!enabled) {\n    clearAll();\n    return;\n  }\n  for (const w of getCCWindows()) applyBackdrop(w, rebuild);\n  for (const c of safeViews('CCUIContentModuleContainerView')) styleContainer(c, rebuild);\n}\n\n// Срабатывает ТОЛЬКО при появлении модулей (0% нагрузки в простое)\nhook('CCUIContentModuleContainerView', 'didMoveToWindow', (view, orig) => {\n  orig();\n  if (!enabled) return;\n  try {\n    if (view.window()) {\n      styleContainer(view, false);\n      const win = view.window();\n      if (/ControlCenter|CCUI/i.test(className(win))) applyBackdrop(win, false);\n    }\n  } catch (_) {}\n});\n\nfunction toggle(state) {\n  enabled = state;\n  refresh(true);\n  log('CC18 1.2.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(() => refresh(true));\nonSwitch(toggle);\ntoggle(true);\n"
+  },
+  {
+   "id": "com.mtech.dynamicnotch",
+   "name": "Mtech DynamicNotch",
+   "version": "3.4.0",
+   "author": "Mtech",
+   "section": "Status Bar",
+   "description": "Настоящий DynamicNotch: единая чёрная полоса с ушками, торчащими по бокам физического выреза (без отдельных кружков), с вогнутыми уголками и выезжающей карточкой.",
+   "prefs": [
+    {
+     "key": "cardStyle",
+     "title": "Форма раскрытой карточки",
+     "kind": "choice",
+     "default": "Слитный с чёлкой",
+     "options": [
+      "Слитный с чёлкой",
+      "Остров (скруглённый)"
+     ]
+    },
+    {
+     "key": "borderStyle",
+     "title": "Контур карточки",
+     "kind": "choice",
+     "default": "Тонкий блик",
+     "options": [
+      "Тонкий блик",
+      "Неоновый акцент",
+      "Без рамки"
+     ]
+    },
+    {
+     "key": "alwaysEars",
+     "title": "Показывать ушки всегда",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "notchW",
+     "title": "Ширина твоей чёлки",
+     "kind": "slider",
+     "default": 196,
+     "min": 140,
+     "max": 240,
+     "step": 2
+    },
+    {
+     "key": "earExtend",
+     "title": "Вылет ушек по бокам",
+     "kind": "slider",
+     "default": 36,
+     "min": 24,
+     "max": 56,
+     "step": 2
+    },
+    {
+     "key": "barH",
+     "title": "Высота полосы ушек",
+     "kind": "slider",
+     "default": 31,
+     "min": 24,
+     "max": 42,
+     "step": 1
+    },
+    {
+     "key": "chargePop",
+     "title": "Зарядка и низкий заряд",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "lpmPop",
+     "title": "Режим энергосбережения",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "mutePop",
+     "title": "Беззвучный режим",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "recDot",
+     "title": "Запись экрана",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "musicMode",
+     "title": "Музыка",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "accent",
+     "title": "Цвет акцента",
+     "kind": "choice",
+     "default": "Авто",
+     "options": [
+      "Авто",
+      "Зелёный",
+      "Розовый",
+      "Синий",
+      "Фиолетовый",
+      "Оранжевый",
+      "Белый"
+     ]
+    },
+    {
+     "key": "popDuration",
+     "title": "Длительность всплытия, сек",
+     "kind": "slider",
+     "default": 3,
+     "min": 1,
+     "max": 6,
+     "step": 1
+    }
+   ],
+   "script": "// Mtech DynamicNotch 3.4.0 (final):\n// • Скрывается в простое (alwaysEars=false), беззвучный режим НЕ висит постоянно (только короткий баннер при переключении)\n// • Обложка трека синхронизируется всегда (и в ушках, и в открытом плеере) из всех доступных источников iOS\n// • Надёжные кнопки плеера с мгновенным визуальным откликом, увеличенной зоной нажатия и цепочкой селекторов\n// • Плавная анимация выдвижения и отрицательный верхний отступ (-18pt) — сверху НИКОГДА не просвечивает экран\nconst TAG = 26123300; // +1 ушки, +3 закрыть, +4 пред, +5 плей/пауза, +6 след, +7 фон карточки\nconst ACCENTS = {\n  'Зелёный':    [0.19, 0.86, 0.40],\n  'Розовый':    [0.99, 0.22, 0.40],\n  'Синий':      [0.20, 0.60, 1.00],\n  'Фиолетовый': [0.68, 0.36, 1.00],\n  'Оранжевый':  [1.00, 0.58, 0.14],\n  'Белый':      [0.96, 0.96, 0.98],\n};\nconst DAYS_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];\nconst MONTHS_RU = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];\nconst TOP_BLEED = 18; // прячем верх карточки выше y=0, чтобы при анимации не было щели\n\nlet enabled = false;\nlet screenW = 390;\nlet win = null;\nlet notchBar = null;\nlet barFilletL = null;\nlet barFilletR = null;\nlet card = null;\nlet cardTopCap = null;\nlet earFilletL = null;\nlet earFilletR = null;\n\nlet cardOpen = false;\nlet cardClosing = false;\nlet cardMode = 'status';\nlet cardToken = 0;\nlet lastTap = 0;\nlet optimisticPlaying = null;\nlet optimisticUntil = 0;\n\nlet prevCharging = null;\nlet prevMuted = null;\nlet prevRec = null;\nlet prevLpm = null;\nlet prevBattPct = null;\nlet warned20 = false;\nlet warned10 = false;\nlet recStart = 0;\n\nlet lastBarState = '';\nlet lastArtKey = '';\nlet lastArtLogKey = '';\nlet currentArtImg = null;\nlet cachedMusic = { playing: false, title: '', artist: '', duration: 0, elapsed: 0, timestamp: null, rate: 1, artData: null };\nlet fmt = null;\n\n// Элементы внутри ушек\nlet nLeftWrap = null;\nlet nDot = null;\nlet nArt = null;\nlet nIcon = null;\nlet nRightText = null;\nlet nEq = [];\n\n// Параметры геометрии\nlet barW = 268;\nlet barH = 31;\nlet cW = 366;\nlet cH = 104;\nlet cPadTop = 36;\n\n// Элементы раскрытой карточки\nlet cIconWrap = null;\nlet cIcon = null;\nlet cArt = null;\nlet cTitle = null;\nlet cSub = null;\nlet cCloseBtn = null;\nlet cRingWrap = null;\nlet cRingBg = null;\nlet cRingArc = null;\nlet cRingLbl = null;\nlet cEq = [];\nlet cBarWrap = null;\nlet cBarBg = null;\nlet cBarFill = null;\nlet cTimeCur = null;\nlet cTimeRem = null;\nlet cControls = null;\nlet cPrevBtn = null;\nlet cPlayBtn = null;\nlet cPlayIcon = null;\nlet cNextBtn = null;\nlet cChipsWrap = null;\nlet cChips = [];\n\n// ---- Утилиты ----\nconst rgb = (r, g, b, a) => cls('UIColor').colorWithRed_green_blue_alpha_(r, g, b, a);\nconst white = (a) => rgb(1, 1, 1, a === undefined ? 1 : a);\nconst black = (a) => rgb(0, 0, 0, a === undefined ? 1 : a);\n\nfunction num(key, def, min, max) {\n  const n = Number(pref(key) ?? def);\n  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : def));\n}\nfunction flag(key, def) {\n  const v = pref(key);\n  return v === null || v === undefined ? def : Boolean(v);\n}\nfunction str(key, def) {\n  const v = pref(key);\n  return v === null || v === undefined || String(v) === '' ? def : String(v);\n}\nfunction cleanText(v) {\n  if (v === null || v === undefined) return '';\n  const s = String(v).trim();\n  if (!s || s === 'null' || s === 'undefined' || s === '(null)' || s === '<null>') return '';\n  return s;\n}\nfunction tryCall(obj, sel, ...args) {\n  if (!obj) return null;\n  try { return obj.call(sel, ...args); } catch (_) { return null; }\n}\nfunction getAccent(fallbackRGB) {\n  const name = str('accent', 'Авто');\n  if (name === 'Авто' || !ACCENTS[name]) return fallbackRGB || [0.19, 0.86, 0.40];\n  return ACCENTS[name];\n}\nfunction formatMMSS(sec) {\n  const s = Math.max(0, Math.floor(sec));\n  const m = Math.floor(s / 60);\n  const r = s % 60;\n  return m + ':' + (r < 10 ? '0' : '') + r;\n}\nfunction getRuDate() {\n  const d = new Date();\n  return DAYS_RU[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS_RU[d.getMonth()];\n}\nfunction isMerged() {\n  return str('cardStyle', 'Слитный с чёлкой') === 'Слитный с чёлкой';\n}\n\nfunction setContinuous(layer) {\n  try { layer.setCornerCurve_('continuous'); } catch (_) {}\n}\n\nfunction setBorder(v, width, color) {\n  try {\n    const l = v.layer();\n    l.setBorderWidth_(width);\n    if (color) l.setBorderColor_(color.CGColor());\n  } catch (_) {}\n}\n\nfunction setRoundedAll(v, radius) {\n  try {\n    const l = v.layer();\n    l.setCornerRadius_(radius);\n    l.setMaskedCorners_(15);\n    setContinuous(l);\n  } catch (_) {\n    try { v.layer().setCornerRadius_(radius); } catch (_) {}\n  }\n}\n\nfunction setRoundedBottom(v, radius) {\n  try {\n    const l = v.layer();\n    l.setCornerRadius_(radius);\n    l.setMaskedCorners_(12);\n    setContinuous(l);\n  } catch (_) {\n    try { v.layer().setCornerRadius_(radius); } catch (_) {}\n  }\n}\n\nfunction makeView(parent, frame, color, radius, type) {\n  const v = cls(type || 'UIView').alloc().initWithFrame_(frame);\n  if (color) v.setBackgroundColor_(color);\n  if (radius) {\n    v.layer().setCornerRadius_(radius);\n    setContinuous(v.layer());\n  }\n  if (type !== 'UIControl') v.setUserInteractionEnabled_(false);\n  parent.addSubview_(v);\n  return v;\n}\n\nfunction makeLabel(parent, frame, text, size, color, opts) {\n  const o = opts || {};\n  const l = makeView(parent, frame, null, 0, 'UILabel');\n  l.setText_(text || '');\n  try {\n    l.setFont_(o.bold ? cls('UIFont').boldSystemFontOfSize_(size) : cls('UIFont').systemFontOfSize_(size));\n  } catch (_) {\n    l.setFont_(cls('UIFont').systemFontOfSize_(size));\n  }\n  l.setTextColor_(color || white(1));\n  if (o.center) l.setTextAlignment_(1);\n  if (o.right) l.setTextAlignment_(2);\n  try { l.setNumberOfLines_(1); } catch (_) {}\n  try { l.setLineBreakMode_(4); } catch (_) {}\n  return l;\n}\n\nfunction symImage(name) {\n  try {\n    const img = cls('UIImage').systemImageNamed_(name);\n    if (img) return img.imageWithRenderingMode_(2);\n  } catch (_) {}\n  return null;\n}\n\nfunction makeIcon(parent, frame, sfName, fallback, color, size) {\n  const img = symImage(sfName);\n  if (img) {\n    const iv = makeView(parent, frame, null, 0, 'UIImageView');\n    iv.setImage_(img);\n    iv.setTintColor_(color || white(1));\n    try { iv.setContentMode_(1); } catch (_) {}\n    return { view: iv, isImage: true };\n  }\n  const l = makeLabel(parent, frame, fallback, size || 14, color || white(1), { bold: true, center: true });\n  return { view: l, isImage: false };\n}\n\nfunction setIcon(ref, sfName, fallback, tint) {\n  if (!ref) return;\n  if (ref.isImage) {\n    const img = symImage(sfName);\n    if (img) ref.view.setImage_(img);\n    if (tint) ref.view.setTintColor_(tint);\n  } else {\n    ref.view.setText_(fallback);\n    if (tint) ref.view.setTextColor_(tint);\n  }\n}\n\nfunction animKeys(layer, key, path, values, duration, forever, offset) {\n  try {\n    const a = cls('CAKeyframeAnimation').animationWithKeyPath_(path);\n    a.setValues_(values);\n    a.setDuration_(duration);\n    if (forever) {\n      a.setRepeatCount_(100000);\n      a.setRemovedOnCompletion_(false);\n      if (offset) a.setTimeOffset_(offset);\n    }\n    layer.addAnimation_forKey_(a, key);\n  } catch (_) {}\n}\n\nfunction removeAnim(layer, key) {\n  try { layer.removeAnimationForKey_(key); } catch (_) {}\n}\n\nfunction makeEq(parent, x, y, h, bw, gap, count, color) {\n  const bars = [];\n  for (let i = 0; i < count; i++) {\n    bars.push(makeView(parent, [x + i * (bw + gap), y, bw, h], color, bw / 2));\n  }\n  return bars;\n}\n\nfunction setEqPlaying(bars, playing, color) {\n  const pats = [\n    [0.24, 0.94, 0.36, 0.80, 0.24],\n    [0.44, 0.24, 1.00, 0.42, 0.44],\n    [0.82, 0.30, 0.62, 0.96, 0.82],\n    [0.34, 0.72, 0.28, 0.86, 0.34],\n  ];\n  const durs = [0.76, 0.64, 0.86, 0.70];\n  for (let i = 0; i < bars.length; i++) {\n    const b = bars[i];\n    if (color) b.setBackgroundColor_(color);\n    const l = b.layer();\n    if (playing) {\n      animKeys(l, 'dn.eq', 'transform.scale.y', pats[i % pats.length], durs[i % durs.length], true, i * 0.13);\n      try { b.setAlpha_(1); } catch (_) {}\n    } else {\n      removeAnim(l, 'dn.eq');\n      try { b.setAlpha_(0.35); } catch (_) {}\n    }\n  }\n}\n\nfunction makeConcaveFillet(parent, x, y, size, isRight) {\n  const v = makeView(parent, [x, y, size, size], null, 0);\n  try {\n    const path = cls('UIBezierPath').bezierPath();\n    if (isRight) {\n      path.moveToPoint_([0, 0]);\n      path.addLineToPoint_([size, 0]);\n      path.addArcWithCenter_radius_startAngle_endAngle_clockwise_([size, size], size, -Math.PI / 2, Math.PI, false);\n    } else {\n      path.moveToPoint_([size, 0]);\n      path.addLineToPoint_([0, 0]);\n      path.addArcWithCenter_radius_startAngle_endAngle_clockwise_([0, size], size, -Math.PI / 2, 0, true);\n    }\n    path.closePath();\n    const sh = cls('CAShapeLayer').layer();\n    sh.call('setFrame:', [0, 0, size, size]);\n    sh.setPath_(path.CGPath());\n    sh.setFillColor_(black(1).CGColor());\n    v.layer().addSublayer_(sh);\n  } catch (_) {\n    v.setHidden_(true);\n  }\n  return v;\n}\n\nfunction setCardRing(pct, col) {\n  const p = Math.max(0.05, Math.min(1, pct / 100));\n  cRingLbl.setText_(String(pct));\n  cRingLbl.setTextColor_(col);\n  try {\n    if (!cRingArc) {\n      const sh = cls('CAShapeLayer').layer();\n      sh.call('setFrame:', [0, 0, 40, 40]);\n      sh.setFillColor_(cls('UIColor').clearColor().CGColor());\n      sh.setLineWidth_(3.0);\n      try { sh.setLineCap_('round'); } catch (_) {}\n      const start = -Math.PI / 2;\n      const path = cls('UIBezierPath').bezierPathWithArcCenter_radius_startAngle_endAngle_clockwise_([20, 20], 17, start, start + Math.PI * 2, true);\n      sh.setPath_(path.CGPath());\n      cRingWrap.layer().addSublayer_(sh);\n      cRingArc = sh;\n    }\n    cRingArc.setStrokeColor_(col.CGColor());\n    cRingArc.setStrokeEnd_(p);\n    cRingArc.setHidden_(false);\n    setBorder(cRingBg, 3.0, white(0.16));\n  } catch (_) {\n    setBorder(cRingBg, 3.0, col);\n  }\n}\n\n// ---- Системные датчики ----\nfunction getBattery() {\n  let pct = 100, charging = false, full = false;\n  try {\n    const dev = cls('UIDevice').currentDevice();\n    try { dev.setBatteryMonitoringEnabled_(true); } catch (_) {}\n    const lvl = Number(dev.batteryLevel());\n    if (Number.isFinite(lvl) && lvl >= 0) pct = Math.round(lvl * 100);\n    const st = Number(dev.batteryState());\n    charging = (st === 2 || st === 3);\n    full = (st === 3 || pct >= 100);\n  } catch (_) {}\n  return { pct, charging, full };\n}\n\nfunction getMuted() {\n  try {\n    const sb = cls('SpringBoard').sharedApplication();\n    const r = sb ? sb.ringerControl() : null;\n    if (!r) return false;\n    const v = r.call('valueForKey:', '_ringerMuted');\n    if (v === null || v === undefined) return false;\n    return Boolean(Number(v));\n  } catch (_) { return false; }\n}\n\nfunction getRecording() {\n  try { return Boolean(cls('UIScreen').mainScreen().isCaptured()); } catch (_) { return false; }\n}\n\nfunction getLowPower() {\n  try { return Boolean(cls('NSProcessInfo').processInfo().isLowPowerModeEnabled()); } catch (_) { return false; }\n}\n\nfunction dictGet(dict, key) {\n  if (!dict) return null;\n  const full = 'kMRMediaRemoteNowPlayingInfo' + key;\n  try {\n    const v = dict.objectForKey_(full);\n    if (v !== null && v !== undefined) return v;\n  } catch (_) {}\n  try {\n    const v = dict.call('valueForKey:', full);\n    if (v !== null && v !== undefined) return v;\n  } catch (_) {}\n  return null;\n}\n\nfunction decodeArtwork(raw) {\n  if (!raw) return null;\n  try {\n    return cls('UIImage').imageWithData_(raw) || null;\n  } catch (_) {\n    return null;\n  }\n}\n\nfunction getMusic() {\n  const empty = { playing: false, title: '', artist: '', duration: 0, elapsed: 0, timestamp: null, rate: 1, artData: null };\n  if (!flag('musicMode', true)) return empty;\n  let playing = false, title = '', artist = '', duration = 0, elapsed = 0, timestamp = null, rate = 1, artData = null;\n  let media = null, mrItem = null, mrDict = null, mrMeta = null, sbDict = null;\n  try { media = cls('SBMediaController').sharedInstance(); } catch (_) {}\n  try {\n    const req = cls('MRNowPlayingRequest');\n    if (req) {\n      playing = Boolean(req.localIsPlaying());\n      mrItem = req.localNowPlayingItem();\n      if (mrItem) {\n        try { mrDict = mrItem.nowPlayingInfo(); } catch (_) {}\n        try { mrMeta = mrItem.metadata(); } catch (_) {}\n      }\n    }\n  } catch (_) {}\n  if (media) {\n    if (!playing) { try { playing = Boolean(media.isPlaying()); } catch (_) {} }\n    try { sbDict = media.call('valueForKey:', '_nowPlayingInfo'); } catch (_) {}\n  }\n  for (const d of [mrDict, sbDict].filter(Boolean)) {\n    if (!title) title = cleanText(dictGet(d, 'Title'));\n    if (!artist) artist = cleanText(dictGet(d, 'Artist'));\n    if (!duration) { const n = Number(dictGet(d, 'Duration') ?? 0); if (Number.isFinite(n) && n > 0) duration = n; }\n    if (!elapsed) { const n = Number(dictGet(d, 'ElapsedTime') ?? 0); if (Number.isFinite(n) && n > 0) elapsed = n; }\n    if (!timestamp) timestamp = dictGet(d, 'Timestamp');\n    const r = Number(dictGet(d, 'PlaybackRate') ?? NaN);\n    if (Number.isFinite(r) && r > 0) rate = r;\n    if (!artData) artData = dictGet(d, 'ArtworkData');\n  }\n  if (mrMeta) {\n    if (!title) title = cleanText(tryCall(mrMeta, 'title'));\n    if (!artist) artist = cleanText(tryCall(mrMeta, 'trackArtistName')) || cleanText(tryCall(mrMeta, 'subtitle'));\n    if (!duration) { const n = Number(tryCall(mrMeta, 'duration') ?? 0); if (Number.isFinite(n) && n > 0) duration = n; }\n    if (!elapsed) { const n = Number(tryCall(mrMeta, 'calculatedPlaybackPosition') ?? tryCall(mrMeta, 'elapsedTime') ?? 0); if (Number.isFinite(n) && n > 0) elapsed = n; }\n    if (!artData) {\n      const aw = tryCall(mrMeta, 'artwork');\n      if (aw) artData = tryCall(aw, 'imageData');\n    }\n  }\n  if (media) {\n    if (!title) title = cleanText(tryCall(media, 'nowPlayingTitle'));\n    if (!artist) artist = cleanText(tryCall(media, 'nowPlayingArtist'));\n  }\n  if (!artData && mrItem) {\n    const aw = tryCall(mrItem, 'artwork');\n    if (aw) artData = tryCall(aw, 'imageData');\n  }\n  return { playing, title, artist, duration, elapsed, timestamp, rate, artData };\n}\n\nfunction syncArtwork(music) {\n  const key = (music.title || '') + '|' + (music.artist || '');\n  if (!music.artData) {\n    if (key !== lastArtKey) {\n      currentArtImg = null;\n      lastArtKey = '';\n      if (nArt) nArt.setImage_(null);\n      if (cArt) cArt.setImage_(null);\n    }\n    if (music.playing && key !== lastArtLogKey) {\n      lastArtLogKey = key;\n      log('DN art: missing raw for \"' + music.title + '\"');\n    }\n    return;\n  }\n  if (key === lastArtKey && currentArtImg) return;\n  const img = decodeArtwork(music.artData);\n  if (img) {\n    currentArtImg = img;\n    lastArtKey = key;\n    if (nArt) {\n      nArt.setImage_(img);\n      try { nLeftWrap.bringSubviewToFront_(nArt); } catch (_) {}\n    }\n    if (cArt) {\n      cArt.setImage_(img);\n      try { cIconWrap.bringSubviewToFront_(cArt); } catch (_) {}\n    }\n    if (key !== lastArtLogKey) {\n      lastArtLogKey = key;\n      log('DN art: loaded for \"' + music.title + '\"');\n    }\n  } else if (key !== lastArtLogKey) {\n    lastArtLogKey = key;\n    log('DN art: decode failed for \"' + music.title + '\"');\n  }\n}\n\nfunction clearWin() {\n  if (!win) return;\n  try {\n    for (const s of Array.from(win.subviews())) {\n      try { s.removeFromSuperview(); } catch (_) {}\n    }\n  } catch (_) {}\n  notchBar = null; barFilletL = null; barFilletR = null;\n  card = null; cardTopCap = null; earFilletL = null; earFilletR = null;\n  cRingArc = null;\n  lastBarState = ''; lastArtKey = ''; lastArtLogKey = ''; currentArtImg = null;\n}\n\nfunction applyCardBorder(color) {\n  const bs = str('borderStyle', 'Тонкий блик');\n  if (bs === 'Без рамки') setBorder(card, 0, cls('UIColor').clearColor());\n  else if (bs === 'Неоновый акцент') setBorder(card, 1.1, color);\n  else setBorder(card, 0.7, white(0.15));\n}\n\nfunction ensureWindow() {\n  if (!win) {\n    const mgr = cls('UIApplication').sharedApplication().windowSceneManager();\n    const scene = mgr ? mgr.embeddedDisplayWindowScene() : null;\n    if (!scene) return false;\n    try {\n      const b = scene.screen().bounds();\n      screenW = Math.min(b[2], b[3]);\n    } catch (_) { screenW = 390; }\n    const w = cls('SBFTouchPassThroughWindow').alloc().call('initWithWindowScene:role:debugName:', scene, null, 'MtechDynamicNotch');\n    w.call('setWindowLevel:', 2065);\n    w.setBackgroundColor_(cls('UIColor').clearColor());\n    w.setHidden_(true);\n    win = w;\n  }\n  if (notchBar && card) return true;\n\n  const merged = isMerged();\n  const notchW = Math.round(num('notchW', 196, 140, 240));\n  const earExt = Math.round(num('earExtend', 36, 24, 56));\n  barH = Math.round(num('barH', 31, 24, 42));\n  barW = Math.min(screenW - 24, notchW + earExt * 2);\n  const barX = Math.round((screenW - barW) / 2);\n\n  // ---- Единая чёрная полоса с ушками по обеим сторонам чёлки ----\n  notchBar = makeView(win, [barX, 0, barW, barH], black(1), 0, 'UIControl');\n  notchBar.setTag_(TAG + 1);\n  notchBar.setClipsToBounds_(true);\n  setRoundedBottom(notchBar, Math.round(barH / 2));\n\n  barFilletL = makeConcaveFillet(win, barX - 10, 0, 10, false);\n  barFilletR = makeConcaveFillet(win, barX + barW, 0, 10, true);\n\n  // Левое ушко\n  const itemS = Math.min(22, barH - 8);\n  const leftPad = Math.max(4, Math.round((earExt - itemS) / 2));\n  const itemY = Math.round((barH - itemS) / 2);\n  nLeftWrap = makeView(notchBar, [leftPad, itemY, itemS, itemS], white(0.14), itemS / 2);\n  nLeftWrap.setClipsToBounds_(true);\n  nDot = makeView(nLeftWrap, [Math.round((itemS - 10) / 2), Math.round((itemS - 10) / 2), 10, 10], rgb(1, 0.22, 0.20, 1), 5);\n  nArt = makeView(nLeftWrap, [0, 0, itemS, itemS], null, itemS / 2, 'UIImageView');\n  nArt.setClipsToBounds_(true);\n  try { nArt.setContentMode_(2); } catch (_) {}\n  nIcon = makeIcon(nLeftWrap, [4, 4, itemS - 8, itemS - 8], 'music.note', '♪', rgb(0.99, 0.22, 0.40, 1), 12);\n  nDot.setHidden_(true);\n  nArt.setHidden_(true);\n  nIcon.view.setHidden_(true);\n\n  // Правое ушко\n  const rightAreaX = barW - earExt;\n  nRightText = makeLabel(notchBar, [rightAreaX, 0, earExt - 2, barH], '', 10.5, white(1), { bold: true, center: true });\n  const eqTotalW = 4 * 2.2 + 3 * 1.8;\n  const eqX = rightAreaX + Math.round((earExt - eqTotalW) / 2) - 1;\n  nEq = makeEq(notchBar, eqX, Math.round((barH - 12) / 2), 12, 2.2, 1.8, 4, rgb(0.99, 0.22, 0.40, 1));\n  for (const b of nEq) b.setHidden_(true);\n\n  // ---- Раскрытая карточка (с верхним запасом TOP_BLEED в слитном режиме) ----\n  cW = merged ? Math.min(screenW - 24, 366) : Math.min(screenW - 22, 372);\n  cPadTop = merged ? (36 + TOP_BLEED) : 18;\n  const cardX = Math.round((screenW - cW) / 2);\n\n  card = makeView(win, [cardX, merged ? -TOP_BLEED : 8, cW, 92], black(1), 0, 'UIControl');\n  card.setTag_(TAG + 7);\n  card.setUserInteractionEnabled_(true);\n  card.setClipsToBounds_(true);\n\n  if (merged) {\n    setRoundedBottom(card, 38);\n    cardTopCap = makeView(card, [0, 0, cW, TOP_BLEED + 20], black(1), 0);\n    earFilletL = makeConcaveFillet(win, cardX - 14, 0, 14, false);\n    earFilletR = makeConcaveFillet(win, cardX + cW, 0, 14, true);\n    earFilletL.setHidden_(true);\n    earFilletR.setHidden_(true);\n  } else {\n    setRoundedAll(card, 36);\n    cardTopCap = null;\n    earFilletL = null;\n    earFilletR = null;\n  }\n  applyCardBorder(white(0.15));\n\n  cIconWrap = makeView(card, [18, cPadTop, 52, 52], white(0.10), 14);\n  cIconWrap.setClipsToBounds_(true);\n  cIcon = makeIcon(cIconWrap, [14, 14, 24, 24], 'bolt.fill', '⚡', rgb(0.19, 0.86, 0.40, 1), 22);\n  cArt = makeView(cIconWrap, [0, 0, 52, 52], null, 14, 'UIImageView');\n  cArt.setClipsToBounds_(true);\n  try { cArt.setContentMode_(2); } catch (_) {}\n  cArt.setHidden_(true);\n\n  cTitle = makeLabel(card, [82, cPadTop + 4, cW - 148, 22], 'DynamicNotch', 16.5, white(1), { bold: true });\n  cSub = makeLabel(card, [82, cPadTop + 28, cW - 148, 18], '', 13.5, white(0.62));\n\n  cRingWrap = makeView(card, [cW - 58, cPadTop + 6, 40, 40], null, 20);\n  cRingBg = makeView(cRingWrap, [0, 0, 40, 40], null, 20);\n  setBorder(cRingBg, 3.0, white(0.16));\n  cRingLbl = makeLabel(cRingWrap, [0, 0, 40, 40], '', 11.5, white(1), { bold: true, center: true });\n  cRingWrap.setHidden_(true);\n\n  cCloseBtn = makeView(card, [cW - 46, cPadTop + 1, 32, 32], white(0.12), 16, 'UIControl');\n  cCloseBtn.setTag_(TAG + 3);\n  makeIcon(cCloseBtn, [10, 10, 12, 12], 'xmark', '✕', white(0.92), 12);\n\n  cEq = makeEq(card, cW - 41, cPadTop + 38, 13, 2.5, 2.2, 4, rgb(0.99, 0.22, 0.40, 1));\n  for (const b of cEq) b.setHidden_(true);\n\n  cBarWrap = makeView(card, [18, cPadTop + 62, cW - 36, 18], null, 0);\n  cTimeCur = makeLabel(cBarWrap, [0, 0, 38, 16], '', 11, white(0.55));\n  cTimeRem = makeLabel(cBarWrap, [cW - 36 - 38, 0, 38, 16], '', 11, white(0.55), { right: true });\n  cBarBg = makeView(cBarWrap, [0, 6, cW - 36, 5], white(0.16), 2.5);\n  cBarFill = makeView(cBarBg, [0, 0, 0, 5], rgb(0.19, 0.86, 0.40, 1), 2.5);\n  cBarWrap.setHidden_(true);\n\n  cChipsWrap = makeView(card, [18, cPadTop + 84, cW - 36, 28], null, 0);\n  const chipW = Math.floor((cW - 36 - 14) / 3);\n  cChips = [];\n  for (let i = 0; i < 3; i++) {\n    const ch = makeView(cChipsWrap, [i * (chipW + 7), 0, chipW, 28], white(0.09), 14);\n    const ic = makeIcon(ch, [9, 7, 14, 14], 'bell.fill', '•', white(0.9), 12);\n    const lb = makeLabel(ch, [26, 0, chipW - 32, 28], '', 11.5, white(0.92), { bold: true });\n    cChips.push({ box: ch, icon: ic, label: lb });\n  }\n  cChipsWrap.setHidden_(true);\n\n  // Увеличенные кнопки управления музыкой для надёжного срабатывания с первого тапа\n  cControls = makeView(card, [0, cPadTop + 84, cW, 48], null, 0);\n  cControls.setUserInteractionEnabled_(true);\n  const mid = Math.round(cW / 2);\n  cPrevBtn = makeView(cControls, [mid - 98, 3, 48, 42], white(0.10), 21, 'UIControl');\n  cPrevBtn.setTag_(TAG + 4);\n  makeIcon(cPrevBtn, [14, 11, 20, 20], 'backward.fill', '⏮︎', white(0.95), 16);\n\n  cPlayBtn = makeView(cControls, [mid - 27, 1, 54, 46], rgb(0.99, 0.22, 0.40, 1), 23, 'UIControl');\n  cPlayBtn.setTag_(TAG + 5);\n  cPlayIcon = makeIcon(cPlayBtn, [16, 12, 22, 22], 'pause.fill', '⏸︎', white(1), 18);\n\n  cNextBtn = makeView(cControls, [mid + 50, 3, 48, 42], white(0.10), 21, 'UIControl');\n  cNextBtn.setTag_(TAG + 6);\n  makeIcon(cNextBtn, [14, 11, 20, 20], 'forward.fill', '⏭︎', white(0.95), 16);\n  cControls.setHidden_(true);\n\n  card.setHidden_(true);\n  if (!fmt) {\n    fmt = cls('NSDateFormatter').alloc().init();\n    fmt.setDateFormat_('HH:mm');\n  }\n  return true;\n}\n\nfunction targetCardHeight(mode) {\n  const merged = isMerged();\n  const bleed = merged ? TOP_BLEED : 0;\n  if (mode === 'music') return (merged ? 174 : 156) + bleed;\n  if (mode === 'status') return (merged ? 156 : 142) + bleed;\n  return (merged ? 108 : 90) + bleed;\n}\n\nfunction positionWindow() {\n  if (!win || !notchBar || !card) return;\n  const merged = isMerged();\n  const barX = Math.round((screenW - barW) / 2);\n  const cardX = Math.round((screenW - cW) / 2);\n\n  if (cardOpen || cardClosing) {\n    const winH = merged ? (cH - TOP_BLEED + 6) : (cH + 14);\n    const cardY = merged ? -TOP_BLEED : 8;\n    win.call('setFrame:', [0, 0, screenW, winH]);\n    card.call('setFrame:', [cardX, cardY, cW, cH]);\n    if (cardTopCap) cardTopCap.call('setFrame:', [0, 0, cW, TOP_BLEED + 20]);\n    if (earFilletL) { earFilletL.call('setFrame:', [cardX - 14, 0, 14, 14]); earFilletL.setHidden_(false); }\n    if (earFilletR) { earFilletR.call('setFrame:', [cardX + cW, 0, 14, 14]); earFilletR.setHidden_(false); }\n    card.setHidden_(false);\n    notchBar.setHidden_(true);\n    if (barFilletL) barFilletL.setHidden_(true);\n    if (barFilletR) barFilletR.setHidden_(true);\n  } else {\n    win.call('setFrame:', [0, 0, screenW, barH + 2]);\n    notchBar.call('setFrame:', [barX, 0, barW, barH]);\n    if (barFilletL) { barFilletL.call('setFrame:', [barX - 10, 0, 10, 10]); barFilletL.setHidden_(false); }\n    if (barFilletR) { barFilletR.call('setFrame:', [barX + barW, 0, 10, 10]); barFilletR.setHidden_(false); }\n    notchBar.setHidden_(false);\n    card.setHidden_(true);\n    if (earFilletL) earFilletL.setHidden_(true);\n    if (earFilletR) earFilletR.setHidden_(true);\n  }\n}\n\nfunction effectivePlaying(realPlaying) {\n  if (optimisticPlaying !== null && Date.now() < optimisticUntil) return optimisticPlaying;\n  optimisticPlaying = null;\n  return realPlaying;\n}\n\nfunction updateNotchBar(batt, rec, lpm, music) {\n  if (cardOpen || cardClosing) return;\n  const isPl = effectivePlaying(music.playing);\n  let state = 'none';\n  // Беззвучный режим НЕ висит постоянно — только короткий баннер при переключении рычажка\n  if (rec && flag('recDot', true)) state = 'rec';\n  else if (batt.charging) state = 'charge';\n  else if (isPl) state = 'music';\n  else if (lpm) state = 'lpm';\n  else if (batt.pct <= 20) state = 'low';\n  else if (flag('alwaysEars', false)) state = 'idle';\n\n  if (state === 'none') {\n    notchBar.setHidden_(true);\n    if (barFilletL) barFilletL.setHidden_(true);\n    if (barFilletR) barFilletR.setHidden_(true);\n    return;\n  }\n\n  notchBar.setHidden_(false);\n  if (barFilletL) barFilletL.setHidden_(false);\n  if (barFilletR) barFilletR.setHidden_(false);\n\n  if (state !== lastBarState) {\n    lastBarState = state;\n    nLeftWrap.setHidden_(state === 'idle');\n    nDot.setHidden_(true);\n    nArt.setHidden_(true);\n    nIcon.view.setHidden_(true);\n    removeAnim(nDot.layer(), 'dn.rec');\n    for (const b of nEq) b.setHidden_(state !== 'music');\n    nRightText.setHidden_(state === 'music' || state === 'idle');\n    setEqPlaying(nEq, state === 'music', rgb(...getAccent([0.99, 0.22, 0.40]), 1));\n\n    if (state === 'rec') {\n      nLeftWrap.setBackgroundColor_(rgb(1, 0.22, 0.20, 0.22));\n      nDot.setBackgroundColor_(rgb(1, 0.22, 0.20, 1));\n      nDot.setHidden_(false);\n      animKeys(nDot.layer(), 'dn.rec', 'opacity', [1, 0.25, 1], 1.1, true, 0);\n      nRightText.setTextColor_(rgb(1, 0.26, 0.22, 1));\n    } else if (state === 'charge') {\n      const [r, g, b] = getAccent([0.19, 0.86, 0.40]);\n      nLeftWrap.setBackgroundColor_(rgb(r, g, b, 0.22));\n      setIcon(nIcon, 'bolt.fill', '⚡', rgb(r, g, b, 1));\n      nIcon.view.setHidden_(false);\n      nRightText.setTextColor_(rgb(r, g, b, 1));\n    } else if (state === 'low') {\n      nLeftWrap.setBackgroundColor_(rgb(1, 0.26, 0.22, 0.22));\n      setIcon(nIcon, 'battery.25', '!', rgb(1, 0.26, 0.22, 1));\n      nIcon.view.setHidden_(false);\n      nRightText.setTextColor_(rgb(1, 0.26, 0.22, 1));\n    } else if (state === 'lpm') {\n      nLeftWrap.setBackgroundColor_(rgb(1, 0.82, 0.14, 0.22));\n      setIcon(nIcon, 'bolt.fill', '⚡', rgb(1, 0.82, 0.14, 1));\n      nIcon.view.setHidden_(false);\n      nRightText.setTextColor_(rgb(1, 0.82, 0.14, 1));\n    } else if (state === 'music') {\n      const [r, g, b] = getAccent([0.99, 0.22, 0.40]);\n      nLeftWrap.setBackgroundColor_(rgb(r, g, b, 0.22));\n    } else {\n      nRightText.setText_('');\n    }\n  }\n\n  if (state === 'music') {\n    if (currentArtImg) {\n      nArt.setImage_(currentArtImg);\n      nArt.setHidden_(false);\n      nIcon.view.setHidden_(true);\n      try { nLeftWrap.bringSubviewToFront_(nArt); } catch (_) {}\n    } else {\n      const [r, g, b] = getAccent([0.99, 0.22, 0.40]);\n      nArt.setHidden_(true);\n      setIcon(nIcon, 'music.note', '♪', rgb(r, g, b, 1));\n      nIcon.view.setHidden_(false);\n    }\n  } else if (state === 'charge' || state === 'low' || state === 'lpm') {\n    nRightText.setText_(batt.pct + '%');\n  } else if (state === 'rec') {\n    const sec = Math.max(0, Math.floor((Date.now() - recStart) / 1000));\n    nRightText.setText_(formatMMSS(sec));\n  }\n}\n\nfunction renderCardContent(batt, muted, rec, lpm, music) {\n  cBarWrap.setHidden_(true);\n  cTimeCur.setHidden_(true);\n  cTimeRem.setHidden_(true);\n  cControls.setHidden_(true);\n  cChipsWrap.setHidden_(true);\n  cRingWrap.setHidden_(true);\n  cCloseBtn.setHidden_(true);\n  cArt.setHidden_(true);\n  cIcon.view.setHidden_(false);\n  for (const b of cEq) b.setHidden_(true);\n  setEqPlaying(cEq, false);\n\n  const fullBarW = cW - 36;\n  const resetBarFull = () => {\n    cBarBg.call('setFrame:', [0, 6, fullBarW, 6]);\n    return fullBarW;\n  };\n\n  if (cardMode === 'welcome') {\n    const [r, g, b] = getAccent([0.19, 0.86, 0.40]);\n    const col = rgb(r, g, b, 1);\n    applyCardBorder(rgb(r, g, b, 0.65));\n    cIconWrap.setBackgroundColor_(rgb(r, g, b, 0.20));\n    setIcon(cIcon, 'sparkles', '✦', col);\n    cTitle.setText_('DynamicNotch 3.4');\n    cSub.setText_(getRuDate() + '  •  Готов');\n    cRingWrap.setHidden_(false);\n    setCardRing(batt.pct, col);\n    return;\n  }\n\n  if (cardMode === 'charge') {\n    const [r, g, b] = getAccent(batt.charging ? [0.19, 0.86, 0.40] : [0.95, 0.95, 0.98]);\n    const col = rgb(r, g, b, 1);\n    applyCardBorder(rgb(r, g, b, batt.charging ? 0.65 : 0.22));\n    cIconWrap.setBackgroundColor_(rgb(r, g, b, batt.charging ? 0.22 : 0.12));\n    setIcon(cIcon, batt.charging ? 'bolt.fill' : 'battery.50', batt.charging ? '⚡' : '🔋', col);\n    cTitle.setText_(batt.charging ? (batt.full ? 'Заряжено на 100%' : 'Зарядка подключена') : 'Зарядка отключена');\n    cSub.setText_(batt.charging ? 'Батарея пополняется' : 'Работает от аккумулятора');\n    cRingWrap.setHidden_(false);\n    setCardRing(batt.pct, col);\n    return;\n  }\n\n  if (cardMode === 'low') {\n    const col = rgb(1, 0.26, 0.22, 1);\n    applyCardBorder(rgb(1, 0.26, 0.22, 0.72));\n    cIconWrap.setBackgroundColor_(rgb(1, 0.26, 0.22, 0.22));\n    setIcon(cIcon, 'battery.25', '!', col);\n    cTitle.setText_('Низкий заряд');\n    cSub.setText_('Подключи зарядное устройство');\n    cRingWrap.setHidden_(false);\n    setCardRing(batt.pct, col);\n    return;\n  }\n\n  if (cardMode === 'lpm') {\n    const col = lpm ? rgb(1, 0.82, 0.14, 1) : white(0.95);\n    applyCardBorder(lpm ? rgb(1, 0.82, 0.14, 0.65) : white(0.18));\n    cIconWrap.setBackgroundColor_(lpm ? rgb(1, 0.82, 0.14, 0.20) : white(0.12));\n    setIcon(cIcon, 'bolt.fill', '⚡', col);\n    cTitle.setText_(lpm ? 'Энергосбережение вкл' : 'Энергосбережение выкл');\n    cSub.setText_(lpm ? 'Фоновая активность снижена' : 'Обычный режим питания');\n    cRingWrap.setHidden_(false);\n    setCardRing(batt.pct, col);\n    return;\n  }\n\n  if (cardMode === 'mute') {\n    const col = muted ? rgb(1, 0.28, 0.24, 1) : white(0.96);\n    applyCardBorder(muted ? rgb(1, 0.28, 0.24, 0.65) : white(0.20));\n    cIconWrap.setBackgroundColor_(muted ? rgb(1, 0.28, 0.24, 0.20) : white(0.12));\n    setIcon(cIcon, muted ? 'bell.slash.fill' : 'bell.fill', muted ? '🔕' : '🔔', col);\n    cTitle.setText_(muted ? 'Без звука' : 'Звук включён');\n    cSub.setText_(muted ? 'Звонки и уведомления тихо' : 'Звуковые сигналы активны');\n    return;\n  }\n\n  if (cardMode === 'rec') {\n    const col = rgb(1, 0.24, 0.20, 1);\n    applyCardBorder(rgb(1, 0.24, 0.20, 0.72));\n    cIconWrap.setBackgroundColor_(rgb(1, 0.24, 0.20, 0.22));\n    setIcon(cIcon, 'record.circle.fill', '⏺', col);\n    if (rec) {\n      const sec = Math.max(0, Math.floor((Date.now() - recStart) / 1000));\n      cTitle.setText_('Запись экрана');\n      cSub.setText_('Идёт запись: ' + formatMMSS(sec));\n    } else {\n      cTitle.setText_('Запись завершена');\n      cSub.setText_('Видео сохранено в Фото');\n    }\n    return;\n  }\n\n  if (cardMode === 'music') {\n    const isPl = effectivePlaying(music.playing);\n    const [r, g, b] = getAccent([0.99, 0.22, 0.40]);\n    const col = rgb(r, g, b, 1);\n    applyCardBorder(rgb(r, g, b, 0.55));\n    cIconWrap.setBackgroundColor_(white(0.12));\n    if (currentArtImg) {\n      cArt.setImage_(currentArtImg);\n      cArt.setHidden_(false);\n      cIcon.view.setHidden_(true);\n      try { cIconWrap.bringSubviewToFront_(cArt); } catch (_) {}\n    } else {\n      setIcon(cIcon, 'music.note', '♪', col);\n      cIcon.view.setHidden_(false);\n    }\n    cTitle.setText_(music.title || 'Музыка');\n    cSub.setText_(music.artist || (isPl ? 'Воспроизводится' : 'Пауза'));\n    cCloseBtn.setHidden_(false);\n    for (const b of cEq) b.setHidden_(false);\n    setEqPlaying(cEq, isPl, col);\n\n    cBarWrap.setHidden_(false);\n    cTimeCur.setHidden_(false);\n    cTimeRem.setHidden_(false);\n    const barW = cW - 36 - 84;\n    cBarBg.call('setFrame:', [42, 6, barW, 4]);\n    cBarFill.setBackgroundColor_(col);\n    if (music.duration > 0) {\n      let el = music.elapsed || 0;\n      if (isPl && music.timestamp) {\n        try {\n          const ts = Number(music.timestamp.timeIntervalSince1970());\n          const now = Number(cls('NSDate').date().timeIntervalSince1970());\n          if (Number.isFinite(ts) && Number.isFinite(now) && now >= ts) {\n            el += (now - ts) * (music.rate || 1);\n          }\n        } catch (_) {}\n      }\n      el = Math.max(0, Math.min(music.duration, el));\n      cTimeCur.setText_(formatMMSS(el));\n      cTimeRem.setText_('-' + formatMMSS(music.duration - el));\n      cBarFill.call('setFrame:', [0, 0, Math.max(4, Math.round(barW * el / music.duration)), 4]);\n    } else {\n      cTimeCur.setText_('--:--');\n      cTimeRem.setText_('--:--');\n      cBarFill.call('setFrame:', [0, 0, 0, 4]);\n    }\n\n    cPlayBtn.setBackgroundColor_(col);\n    cControls.setHidden_(false);\n    setIcon(cPlayIcon, isPl ? 'pause.fill' : 'play.fill', isPl ? '⏸︎' : '▶︎', white(1));\n    return;\n  }\n\n  // ---- Панель статуса ----\n  const autoCol = batt.charging ? [0.19, 0.86, 0.40] : (lpm ? [1, 0.82, 0.14] : (batt.pct <= 20 ? [1, 0.26, 0.22] : [0.20, 0.60, 1.0]));\n  const [r, g, b] = getAccent(autoCol);\n  const col = rgb(r, g, b, 1);\n  applyCardBorder(rgb(r, g, b, 0.48));\n  cIconWrap.setBackgroundColor_(rgb(r, g, b, 0.18));\n  setIcon(cIcon, batt.charging ? 'bolt.fill' : 'battery.100', '⚡', col);\n  const nowStr = fmt ? String(fmt.stringFromDate_(cls('NSDate').date())) : '';\n  cTitle.setText_(nowStr + '  •  ' + batt.pct + '%');\n  cSub.setText_(getRuDate() + (batt.charging ? '  •  Зарядка' : ''));\n  cCloseBtn.setHidden_(false);\n\n  cBarWrap.setHidden_(false);\n  const bw = resetBarFull();\n  cBarFill.setBackgroundColor_(col);\n  cBarFill.call('setFrame:', [0, 0, Math.max(6, Math.round(bw * batt.pct / 100)), 6]);\n\n  cChipsWrap.setHidden_(false);\n  setIcon(cChips[0].icon, muted ? 'bell.slash.fill' : 'bell.fill', '•', muted ? rgb(1, 0.34, 0.30, 1) : white(0.9));\n  cChips[0].label.setText_(muted ? 'Тихо' : 'Звук');\n  cChips[0].box.setBackgroundColor_(muted ? rgb(1, 0.28, 0.24, 0.24) : white(0.09));\n\n  setIcon(cChips[1].icon, lpm ? 'bolt.fill' : 'sun.max.fill', '•', lpm ? rgb(1, 0.84, 0.18, 1) : white(0.86));\n  cChips[1].label.setText_(lpm ? 'Эконом' : 'Норма');\n  cChips[1].box.setBackgroundColor_(lpm ? rgb(1, 0.82, 0.14, 0.22) : white(0.09));\n\n  if (rec) {\n    setIcon(cChips[2].icon, 'record.circle.fill', '●', rgb(1, 0.28, 0.24, 1));\n    cChips[2].label.setText_('Запись');\n    cChips[2].box.setBackgroundColor_(rgb(1, 0.24, 0.20, 0.24));\n  } else if (batt.charging) {\n    setIcon(cChips[2].icon, 'bolt.circle.fill', '⚡', rgb(0.19, 0.86, 0.40, 1));\n    cChips[2].label.setText_('Зарядка');\n    cChips[2].box.setBackgroundColor_(rgb(0.19, 0.86, 0.40, 0.22));\n  } else {\n    setIcon(cChips[2].icon, 'checkmark.circle.fill', '✓', rgb(0.20, 0.60, 1.0, 1));\n    cChips[2].label.setText_('Ок');\n    cChips[2].box.setBackgroundColor_(white(0.09));\n  }\n}\n\nfunction showCard(mode, autoSec) {\n  cardMode = mode;\n  cardOpen = true;\n  cardClosing = false;\n  cH = targetCardHeight(mode);\n  const myToken = ++cardToken;\n\n  if (!ensureWindow()) return;\n  win.setHidden_(false);\n  positionWindow();\n  renderCardContent(getBattery(), getMuted(), getRecording(), getLowPower(), cachedMusic);\n\n  // Плавное выдвижение БЕЗ просвета сверху (translate только <= 0)\n  animKeys(card.layer(), 'dn.open.y', 'transform.translation.y', [-26, -8, -1, 0], 0.34, false, 0);\n  animKeys(card.layer(), 'dn.open.sx', 'transform.scale.x', [0.76, 0.96, 1.01, 1.0], 0.34, false, 0);\n  animKeys(card.layer(), 'dn.open.sy', 'transform.scale.y', [0.68, 0.94, 1.0, 1.0], 0.34, false, 0);\n  animKeys(card.layer(), 'dn.open.o', 'opacity', [0, 0.9, 1], 0.18, false, 0);\n\n  // Лёгкий плавный вход контента внутри\n  for (const v of [cIconWrap, cTitle, cSub]) {\n    if (v) animKeys(v.layer(), 'dn.in.o', 'opacity', [0, 0.3, 1], 0.28, false, 0);\n  }\n\n  if (mode === 'mute') {\n    animKeys(cIcon.view.layer(), 'dn.shake', 'transform.rotation.z', [0, -0.32, 0.26, -0.18, 0.12, -0.04, 0], 0.45, false, 0);\n  } else if (mode === 'charge' || mode === 'lpm' || mode === 'welcome') {\n    animKeys(cIcon.view.layer(), 'dn.bolt', 'transform.scale', [0.68, 1.24, 0.95, 1.05, 1.0], 0.40, false, 0);\n  }\n\n  if (autoSec > 0) {\n    after(autoSec, () => {\n      if (cardToken === myToken && cardOpen) hideCard();\n    });\n  }\n}\n\nfunction hideCard() {\n  if (!cardOpen || cardClosing) return;\n  cardOpen = false;\n  cardClosing = true;\n  ++cardToken;\n  if (card) {\n    animKeys(card.layer(), 'dn.close.y', 'transform.translation.y', [0, -24], 0.19, false, 0);\n    animKeys(card.layer(), 'dn.close.sx', 'transform.scale.x', [1.0, 0.78], 0.19, false, 0);\n    animKeys(card.layer(), 'dn.close.sy', 'transform.scale.y', [1.0, 0.65], 0.19, false, 0);\n    animKeys(card.layer(), 'dn.close.o', 'opacity', [1, 0], 0.16, false, 0);\n  }\n  after(0.20, () => {\n    cardClosing = false;\n    tick();\n  });\n}\n\nfunction sendMedia(id) {\n  let media = null;\n  try { media = cls('SBMediaController').sharedInstance(); } catch (_) {}\n  if (!media) return;\n\n  if (id === 5) {\n    const cur = effectivePlaying(cachedMusic.playing);\n    optimisticPlaying = !cur;\n    optimisticUntil = Date.now() + 1400;\n    if (cardOpen && cardMode === 'music') {\n      renderCardContent(getBattery(), getMuted(), getRecording(), getLowPower(), cachedMusic);\n    }\n    const cmds = [\n      () => media.call('togglePlayPauseForEventSource:', 1),\n      () => media.call('togglePlayPauseForEventSource:', 0),\n      () => media.call('togglePlayPause'),\n      () => media.call(cur ? 'pauseForEventSource:' : 'playForEventSource:', 1),\n      () => media.call(cur ? 'pause' : 'play'),\n    ];\n    for (const fn of cmds) {\n      try {\n        const res = fn();\n        if (res !== false && res !== 0) break;\n      } catch (_) {}\n    }\n    after(0.25, tick);\n    after(0.85, tick);\n    return;\n  }\n\n  const dir = id === 4 ? -1 : 1;\n  const cmds = [\n    () => media.call('changeTrack:eventSource:', dir, 1),\n    () => media.call('changeTrack:eventSource:', dir, 0),\n    () => media.call('changeTrack:', dir),\n    () => media.call(dir === 1 ? 'nextTrack' : 'previousTrack'),\n    () => media.call(dir === 1 ? 'skipToNextItem' : 'skipToPreviousItem'),\n  ];\n  for (const fn of cmds) {\n    try {\n      const res = fn();\n      if (res !== false && res !== 0) break;\n    } catch (_) {}\n  }\n  after(0.25, tick);\n  after(0.75, tick);\n  after(1.3, tick);\n}\n\nfunction tick() {\n  if (!enabled || !ensureWindow()) return;\n  try {\n    const batt = getBattery();\n    const muted = getMuted();\n    const rec = getRecording();\n    const lpm = getLowPower();\n    cachedMusic = getMusic();\n    syncArtwork(cachedMusic);\n    const popSec = Math.round(num('popDuration', 3, 1, 6));\n\n    if (prevCharging !== null) {\n      if (batt.charging !== prevCharging && flag('chargePop', true)) {\n        showCard('charge', popSec);\n      } else if (muted !== prevMuted && flag('mutePop', true)) {\n        showCard('mute', Math.max(2, popSec - 0.5));\n      } else if (lpm !== prevLpm && flag('lpmPop', true)) {\n        showCard('lpm', popSec);\n      } else if (rec !== prevRec && flag('recDot', true)) {\n        recStart = rec ? Date.now() : 0;\n        showCard('rec', popSec);\n      } else if (!batt.charging && prevBattPct !== null) {\n        if (batt.pct <= 10 && !warned10) { warned10 = true; showCard('low', popSec + 1); }\n        else if (batt.pct <= 20 && !warned20) { warned20 = true; showCard('low', popSec); }\n      }\n      if (batt.charging || batt.pct > 22) { warned20 = false; warned10 = false; }\n    }\n\n    prevCharging = batt.charging;\n    prevMuted = muted;\n    prevRec = rec;\n    prevLpm = lpm;\n    prevBattPct = batt.pct;\n\n    const isPl = effectivePlaying(cachedMusic.playing);\n    // БЕЗ беззвучного режима в постоянных ушках, БЕЗ alwaysEars по умолчанию\n    const hasBar = (\n      flag('alwaysEars', false) ||\n      (rec && flag('recDot', true)) ||\n      batt.charging ||\n      isPl ||\n      lpm ||\n      batt.pct <= 20\n    );\n\n    const visible = cardOpen || cardClosing || hasBar;\n    win.setHidden_(!visible);\n    if (!visible) return;\n\n    positionWindow();\n    if (cardOpen) renderCardContent(batt, muted, rec, lpm, cachedMusic);\n    else updateNotchBar(batt, rec, lpm, cachedMusic);\n  } catch (e) {\n    log('DynamicNotch: ' + e);\n  }\n}\n\nfunction tap(id) {\n  if (id === 1) {\n    if (cardOpen) { hideCard(); return; }\n    if (effectivePlaying(cachedMusic.playing)) { showCard('music', 0); return; }\n    if (getRecording()) { showCard('rec', 0); return; }\n    if (getBattery().charging) { showCard('charge', 3); return; }\n    if (notchBar) {\n      animKeys(notchBar.layer(), 'dn.idle.sx', 'transform.scale.x', [1.0, 1.09, 0.985, 1.0], 0.40, false, 0);\n      animKeys(notchBar.layer(), 'dn.idle.sy', 'transform.scale.y', [1.0, 1.22, 0.97, 1.0], 0.40, false, 0);\n      animKeys(notchBar.layer(), 'dn.idle.ty', 'transform.translation.y', [0, 3, -0.5, 0], 0.40, false, 0);\n    }\n    return;\n  }\n  if (id === 3) { hideCard(); return; }\n  if (id === 7) { if (cardMode !== 'music') hideCard(); return; }\n  if (id >= 4 && id <= 6) {\n    const btn = id === 4 ? cPrevBtn : (id === 5 ? cPlayBtn : cNextBtn);\n    if (btn) animKeys(btn.layer(), 'dn.tap', 'transform.scale', [1, 0.80, 1.08, 1], 0.20, false, 0);\n    sendMedia(id);\n  }\n}\n\n['touchesEnded:withEvent:', 'endTrackingWithTouch:withEvent:'].map(selector =>\n  hook('UIControl', selector, (...args) => {\n    const orig = args.slice(1).find(a => typeof a === 'function');\n    if (orig) orig();\n    if (!enabled) return;\n    let id = 0;\n    try { id = Number(args[0].tag()) - TAG; } catch (_) { return; }\n    if (id < 1 || id > 7 || Date.now() - lastTap < 180) return;\n    lastTap = Date.now();\n    tap(id);\n  })\n);\n\nfunction rebuild() {\n  clearWin();\n  if (enabled) tick();\n}\n\nfunction toggle(state) {\n  enabled = state;\n  cardOpen = false;\n  cardClosing = false;\n  ++cardToken;\n  prevCharging = null;\n  prevMuted = null;\n  prevRec = null;\n  prevLpm = null;\n  prevBattPct = null;\n  if (!state && win) {\n    win.setHidden_(true);\n  } else if (state) {\n    tick();\n  }\n  log('DynamicNotch 3.4.0: ' + (state ? 'on' : 'off'));\n}\n\nonPrefs(rebuild);\nonSwitch(toggle);\ntoggle(true);\nevery(1, tick);\n"
+  }
+ ]
+}
